@@ -4,11 +4,14 @@ import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
+import app.quiet.launcher.controls.LIVING_ROOM
+import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.ThemeMode
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.QuietRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.MainScope
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,14 +29,23 @@ import org.robolectric.annotation.GraphicsMode
 class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
+    /** The model of the last [shoot], for checks after the picture. */
+    private lateinit var shot: LauncherModel
+
     private fun shoot(name: String, theme: ThemeMode, setup: (LauncherModel) -> Unit = {}) {
         val m = LauncherModel(ApplicationProvider.getApplicationContext(), MainScope())
+        shot = m
         Fixtures.fill(m)
         m.prefs.update { it.copy(theme = theme) }
         setup(m)
         rule.setContent { QuietRoot(m) }
         rule.mainClock.advanceTimeBy(2000)
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    private fun livingRoom(m: LauncherModel) {
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { c -> c.id == LIVING_ROOM }
     }
 
     @Test fun darkHome() = shoot("dark-home", ThemeMode.Dark)
@@ -46,6 +58,25 @@ class ScreenshotTest {
     }
     @Test fun darkControlsSound() = shoot("dark-controls-sound-picture", ThemeMode.Dark) {
         it.dispatch(Dpad.Up); it.controls.catIndex = 0; it.dispatch(Dpad.Right)
+    }
+
+    // Living room as in the mocks (category focused), then focus inside: the slider and a scene (not drawn in the mocks).
+    @Test fun darkControlsLivingRoom() {
+        shoot("dark-controls-living-room", ThemeMode.Dark, ::livingRoom)
+        assertTrue(shot.livingRoomShown.value) // Home Assistant is asked only while it's on screen
+    }
+    @Test fun lightControlsLivingRoom() = shoot("light-controls-living-room", ThemeMode.Light, ::livingRoom)
+    @Test fun darkControlsLivingRoomSlider() = shoot("dark-controls-living-room-slider", ThemeMode.Dark) {
+        livingRoom(it); it.dispatch(Dpad.Right)
+    }
+    @Test fun darkControlsLivingRoomStepper() = shoot("dark-controls-living-room-stepper", ThemeMode.Dark) {
+        livingRoom(it); it.dispatch(Dpad.Right); it.dispatch(Dpad.Down); it.dispatch(Dpad.Down)
+    }
+    @Test fun lightControlsLivingRoomScene() = shoot("light-controls-living-room-scene", ThemeMode.Light) {
+        livingRoom(it); it.dispatch(Dpad.Right); repeat(3) { _ -> it.dispatch(Dpad.Down) }; it.dispatch(Dpad.Right)
+    }
+    @Test fun darkControlsLivingRoomUnreachable() = shoot("dark-controls-living-room-unreachable", ThemeMode.Dark) {
+        it.livingRoom.value = LivingRoom.Unreachable; livingRoom(it)
     }
 
     private fun nowPlaying(m: LauncherModel) {

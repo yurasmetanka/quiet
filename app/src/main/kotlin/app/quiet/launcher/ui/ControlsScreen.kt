@@ -1,5 +1,6 @@
 package app.quiet.launcher.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,15 +14,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +43,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,13 +55,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.LauncherModel
 import app.quiet.launcher.Screen
+import app.quiet.launcher.controls.LIVING_ROOM
 import app.quiet.launcher.controls.allCategories
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /* ---------- Model: categories and the row types of DESIGN §6.2 ---------- */
 
 sealed interface DetailRow {
     val label: String
     val sub: String?
+    /** What focus follows when the rows change under it (e.g. a Home Assistant entity id). */
+    val key: String get() = label
 }
 
 /** Value row. With [options], OK swaps the rows for a picker (DESIGN §6.2.1); otherwise OK runs [onOk]. */
@@ -69,6 +85,7 @@ data class ToggleRow(
     override val label: String,
     val on: Boolean,
     override val sub: String? = null,
+    override val key: String = label,
     val onToggle: () -> Unit,
 ) : DetailRow
 
@@ -82,12 +99,15 @@ data class StatusRow(
     val onOk: () -> Unit,
 ) : DetailRow
 
-/** ← → change by 10% (DESIGN §6.2). [value] is 0..1. */
+/** ← → change by 10% (DESIGN §6.2). [value] is 0..1; [text] is shown on the right. OK runs [onOk], if any. */
 data class SliderRow(
     override val label: String,
     val value: Float,
     val onChange: (Float) -> Unit,
     override val sub: String? = null,
+    val text: String = "${(value * 100).roundToInt()}%",
+    val onOk: (() -> Unit)? = null,
+    override val key: String = label,
 ) : DetailRow
 
 /** − and + around a value; ← → step (DESIGN §6.2). */
@@ -96,6 +116,7 @@ data class StepperRow(
     val value: String,
     val onStep: (Int) -> Unit,
     override val sub: String? = null,
+    override val key: String = label,
 ) : DetailRow
 
 /** "Scenes" pills, each focusable with ← →. */
@@ -140,6 +161,18 @@ class ControlsState(private val m: LauncherModel) {
     /** The value row whose picker is open, and the focused option. */
     var picker by mutableStateOf<ValueRow?>(null)
     var pickerIndex by mutableIntStateOf(0)
+    /** First detail row drawn: a long list (a whole house of lights) scrolls to keep the focused row in view. */
+    var rowFirst by mutableIntStateOf(0)
+    /** Key of the focused row: a refresh can add, drop or reorder rows, and focus stays on the same device. */
+    private var rowKey by mutableStateOf<String?>(null)
+
+    /** The focused row in [rows]: the one with the remembered key if it's still there (the nearest), else the same position. */
+    fun focusedRow(rows: List<DetailRow>): Int {
+        if (rows.isEmpty()) return 0
+        val i = rowIndex.coerceIn(0, rows.size - 1)
+        if (rows[i].key == rowKey) return i
+        return rows.indices.filter { rows[it].key == rowKey }.minByOrNull { abs(it - i) } ?: i
+    }
 
     /** Built fresh on every call from current data (categories live in the controls package). */
     fun categories(): List<Category> = allCategories(m)
@@ -158,20 +191,22 @@ class ControlsState(private val m: LauncherModel) {
         val ci = currentIndex(cats)
         val cat = cats[ci]
         picker?.let { p -> pickerKey(d, p); return }
-        // The rows went away under focus (e.g. playback stopped): focus is back on the category.
+        // The rows went away under focus (e.g. playback stopped, Home Assistant unreachable): back on the category.
         inDetail = inDetail(cat)
         if (!inDetail) {
             when (d) {
                 Dpad.Up -> if (ci > 0) selectCat(ci - 1, cats)
                 Dpad.Down -> if (ci < cats.size - 1) selectCat(ci + 1, cats) else m.go(Screen.Home)
-                Dpad.Right, Dpad.Ok -> if (cat.rows.isNotEmpty()) { inDetail = true; rowIndex = 0; subIndex = cat.rows[0].firstSub() }
+                Dpad.Right, Dpad.Ok -> if (cat.rows.isNotEmpty()) {
+                    inDetail = true; rowIndex = 0; subIndex = cat.rows[0].firstSub(); rowFirst = 0; rowKey = cat.rows[0].key
+                }
                 Dpad.Back -> m.go(Screen.Home)
                 else -> Unit
             }
             return
         }
         val rows = cat.rows
-        rowIndex = rowIndex.coerceIn(0, rows.size - 1)
+        rowIndex = focusedRow(rows)
         val row = rows[rowIndex]
         when (d) {
             Dpad.Up -> if (rowIndex > 0) { rowIndex--; subIndex = rows[rowIndex].firstSub() }
@@ -194,11 +229,14 @@ class ControlsState(private val m: LauncherModel) {
                 } else row.onOk?.invoke()
                 is ToggleRow -> row.onToggle()
                 is StatusRow -> row.onOk()
-                is PillsRow -> row.onPick(subIndex)
+                is SliderRow -> row.onOk?.invoke()
+                is PillsRow -> row.onPick(subIndex.coerceAtMost(row.pills.size - 1))
                 is MediaButtonsRow -> when (subIndex) { 0 -> row.onPrevious(); 1 -> row.onPlayPause(); else -> row.onNext() }
                 else -> Unit
             }
         }
+        rowKey = rows[rowIndex].key
+        rowFirst = firstVisible(rows, rowIndex, rowFirst)
     }
 
     /** Whether focus is in [cat]'s detail list; false once the list is empty, whatever [inDetail] says. */
@@ -242,12 +280,19 @@ fun ControlsScreen(m: LauncherModel) {
     m.nowPlaying.collectAsStateWithLifecycle().value
     m.mediaAccess.collectAsStateWithLifecycle().value
     m.controlsVersion.collectAsStateWithLifecycle().value
+    m.livingRoom.collectAsStateWithLifecycle().value
     val s = m.controls
     val cats = s.categories()
     val ci = s.currentIndex(cats)
     val inDetail = s.inDetail(cats.getOrNull(ci))
     // Focus that fell back to the category stays there, even if the rows come back.
     SideEffect { if (!inDetail) s.inDetail = false }
+    // Home Assistant is asked only while Living room is on screen.
+    val livingShown = cats.getOrNull(ci)?.id == LIVING_ROOM
+    DisposableEffect(livingShown) {
+        m.livingRoomShown.value = livingShown
+        onDispose { m.livingRoomShown.value = false }
+    }
     val now = rememberNow()
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -316,8 +361,14 @@ private fun DetailPanel(cat: Category, s: ControlsState, inDetail: Boolean) {
                 }
             }
         } else {
-            cat.rows.forEachIndexed { i, row ->
-                val focused = inDetail && i == s.rowIndex
+            val focus = if (inDetail) s.focusedRow(cat.rows) else -1
+            val first = if (focus < 0) 0 else firstVisible(cat.rows, focus, s.rowFirst)
+            var used = 0
+            for (i in first until cat.rows.size) {
+                val row = cat.rows[i]
+                used += rowHeight(row)
+                if (i > first && used > ROWS_BUDGET) break
+                val focused = i == focus
                 if (row is MediaButtonsRow) MediaButtons(row, if (focused) s.subIndex else -1)
                 else DetailRowView(row, focused, last = i == cat.rows.size - 1, sub = if (focused) s.subIndex else -1)
             }
@@ -350,21 +401,46 @@ fun Modifier.focusRing(color: Color, radius: Int): Modifier = drawBehind {
     )
 }
 
+/** Detail rows' heights (DESIGN §6.2, the living-room reference HTML): sliders 112, scenes 32 + 58. */
+internal fun rowHeight(row: DetailRow) = when {
+    row is PillsRow -> 90
+    row is SliderRow || row.sub != null -> 112
+    else -> 100
+}
+
+/** Room for detail rows between the description and the bottom of the divider (y 300 to 936, less the ring). */
+internal const val ROWS_BUDGET = 630
+
+/**
+ * The first row to draw so that [focus] fits in [budget] px, moving the window from [first] as little as possible, and
+ * no further down than needed to fill it (after rows went away). Rows that don't fit aren't drawn: no half rows.
+ */
+internal fun firstVisible(rows: List<DetailRow>, focus: Int, first: Int, budget: Int = ROWS_BUDGET): Int {
+    if (rows.isEmpty()) return 0
+    val f = focus.coerceIn(0, rows.size - 1)
+    var start = first.coerceIn(0, f)
+    while (start < f && (start..f).sumOf { rowHeight(rows[it]) } > budget) start++
+    while (start > 0 && (start - 1 until rows.size).sumOf { rowHeight(rows[it]) } <= budget) start--
+    return start
+}
+
 /** Row container: slab extended 20 px past the row when focused, hairline under unfocused rows. */
 @Composable
 private fun RowFrame(
     focused: Boolean,
     last: Boolean,
     height: Int,
+    top: Int = 0,
     content: @Composable androidx.compose.foundation.layout.RowScope.(fg: Color, fg2: Color) -> Unit,
 ) {
     val c = LocalColors.current
-    Box(Modifier.offset(x = (-20).dp).width(1080.dp)) {
+    // 20 px wider than the 1040 panel on each side (requiredWidth centres it), so the text still starts at x 760.
+    Box(Modifier.requiredWidth(1080.dp)) {
         Box(
             Modifier.fillMaxWidth().height(height.dp)
                 .then(if (focused) Modifier.focusRing(c.focusRing, 16).background(c.focusBg, RoundedCornerShape(16.dp)) else Modifier)
         ) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = top.dp), verticalAlignment = Alignment.CenterVertically) {
                 content(if (focused) c.focusText else c.textPrimary, if (focused) c.focusTextSecondary else c.textSecondary)
             }
         }
@@ -375,10 +451,11 @@ private fun RowFrame(
 @Composable
 private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: Int) {
     val c = LocalColors.current
-    val twoLine = row.sub != null
-    RowFrame(focused, last, height = if (twoLine) 112 else 100) { fg, fg2 ->
-        if (row !is PillsRow) {
-            Column(Modifier.weight(1f, fill = row !is SliderRow && row !is StepperRow).then(if (row is SliderRow || row is StepperRow) Modifier.width(240.dp) else Modifier)) {
+    // Scenes: each pill is focusable on its own, so the focused pill is the slab, not the row (DESIGN §5.4).
+    val rowSlab = focused && row !is PillsRow
+    RowFrame(rowSlab, last, height = rowHeight(row), top = if (row is PillsRow) 32 else 0) { fg, fg2 ->
+        if (row !is MediaButtonsRow && row !is PillsRow) {
+            Column(if (row is SliderRow) Modifier.width(240.dp) else Modifier.weight(1f)) {
                 QText(row.label, Type.rowLabel, fg)
                 row.sub?.let { QText(it, Type.rowSub, fg2) }
             }
@@ -396,30 +473,43 @@ private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: 
                 } else QText(row.status, Type.rowValue, fg2)
             }
             is SliderRow -> {
-                Box(Modifier.weight(1f).height(6.dp).background(c.border, RoundedCornerShape(3.dp))) {
+                // Label 240, 32 gap, track, 32 gap, value right-aligned in at least 72 (reference HTML).
+                Spacer(Modifier.width(32.dp))
+                val track = if (focused) fg2.copy(alpha = 0.35f) else c.border
+                Box(Modifier.weight(1f).height(6.dp).background(track, RoundedCornerShape(3.dp))) {
                     Box(Modifier.fillMaxWidth(row.value.coerceIn(0f, 1f)).fillMaxHeight().background(if (focused) fg else c.textPrimary, RoundedCornerShape(3.dp)))
                 }
-                Spacer(Modifier.width(28.dp))
-                QText("${(row.value * 100).toInt()}%", Type.rowValue.copy(fontSize = Type.time.fontSize, fontFeatureSettings = "tnum"), fg, Modifier.width(90.dp))
+                Spacer(Modifier.width(32.dp))
+                QText(row.text, quietText(28, tabular = true).copy(textAlign = TextAlign.End), fg, Modifier.widthIn(min = 72.dp))
             }
             is StepperRow -> {
-                Spacer(Modifier.weight(1f))
-                RoundButton(50, fg) { QText("−", Type.rowLabel, fg) }
-                Box(Modifier.width(70.dp), contentAlignment = Alignment.Center) { QText(row.value, Type.rowValue.copy(fontFeatureSettings = "tnum"), fg) }
-                RoundButton(50, fg) { QText("+", Type.rowLabel, fg) }
+                StepButton(plus = false, fg, if (focused) fg2 else c.border)
+                Spacer(Modifier.width(16.dp))
+                Box(Modifier.width(70.dp), contentAlignment = Alignment.Center) { QText(row.value, quietText(28, tabular = true), fg) }
+                Spacer(Modifier.width(16.dp))
+                StepButton(plus = true, fg, if (focused) fg2 else c.border)
             }
             is PillsRow -> {
-                QText(row.label, Type.description, fg2)
-                Spacer(Modifier.width(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                QText(row.label, Type.description, c.textSecondary)
+                Spacer(Modifier.width(18.dp))
+                // Many scenes scroll sideways to keep the focused one in view; 8 px inside so its ring isn't cut.
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     row.pills.forEachIndexed { i, pill ->
-                        val on = i == sub
+                        val on = i == sub.coerceAtMost(row.pills.size - 1)
+                        val bring = remember { BringIntoViewRequester() }
+                        if (on) LaunchedEffect(Unit) { bring.bringIntoView() }
                         Box(
-                            Modifier.height(58.dp)
-                                .then(if (on) Modifier.background(c.focusText, RoundedCornerShape(50)) else Modifier.border(1.dp, if (focused) fg2 else c.border, RoundedCornerShape(50)))
+                            Modifier.bringIntoViewRequester(bring).height(58.dp)
+                                .then(
+                                    if (on) Modifier.focusRing(c.focusRing, 29).background(c.focusBg, RoundedCornerShape(50))
+                                    else Modifier.border(1.dp, c.border, RoundedCornerShape(50))
+                                )
                                 .padding(horizontal = 26.dp),
                             contentAlignment = Alignment.Center,
-                        ) { QText(pill, quietText(23), if (on) c.focusBg else fg) }
+                        ) { QText(pill, quietText(23), if (on) c.focusText else c.textPrimary) }
                     }
                 }
             }
@@ -453,9 +543,17 @@ private fun MediaButtons(row: MediaButtonsRow, focused: Int) {
     }
 }
 
+/** Stepper's − / +: 50 px round outline button with an 18 px glyph, stroke 2 (reference HTML). */
 @Composable
-private fun RoundButton(size: Int, border: Color, content: @Composable () -> Unit) {
-    Box(Modifier.size(size.dp).border(1.dp, border.copy(alpha = 0.4f), CircleShape), contentAlignment = Alignment.Center) { content() }
+private fun StepButton(plus: Boolean, color: Color, border: Color) {
+    Box(Modifier.size(50.dp).border(1.dp, border, CircleShape), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(18.dp)) {
+            val w = size.width
+            val stroke = 2.dp.toPx()
+            drawLine(color, Offset(w * 5 / 24, w / 2), Offset(w * 19 / 24, w / 2), stroke, StrokeCap.Round)
+            if (plus) drawLine(color, Offset(w / 2, w * 5 / 24), Offset(w / 2, w * 19 / 24), stroke, StrokeCap.Round)
+        }
+    }
 }
 
 /** 84x46 switch (DESIGN §6.2). Keeps its own colours inside a focused row. */

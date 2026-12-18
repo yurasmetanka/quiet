@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.data.AppsRepository
 import app.quiet.launcher.data.ContinueItem
+import app.quiet.launcher.data.HomeAssistant
+import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.NowPlaying
 import app.quiet.launcher.data.Weather
 import app.quiet.launcher.data.Prefs
@@ -62,6 +64,12 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
     /** False when Quiet may not read media sessions (install.sh grants it): Now playing then says so. */
     val mediaAccess = MutableStateFlow(true)
+    val livingRoom = MutableStateFlow<LivingRoom>(LivingRoom.Loading)
+
+    /** Controls › Living room's backend. Polled only while [livingRoomShown] and the launcher is in front. */
+    val homeAssistant = HomeAssistant(context, scope, livingRoom)
+    /** Set by ControlsScreen while the Living room category is on screen. */
+    val livingRoomShown = MutableStateFlow(false)
 
     /** Bump to make Controls re-read its categories (inputs changed, smart-home state arrived, ...). */
     val controlsVersion = MutableStateFlow(0)
@@ -87,6 +95,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     private val idle = IdleDimmer()
     private var whileStarted: Job? = null
     private var whileInFront: Job? = null
+    private var polling: Job? = null
 
     /** The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media. */
     fun start() {
@@ -106,26 +115,33 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         apps.stop()
     }
 
-    /** The launcher is in front (activity onResume): it comes back awake, and dims after the idle time (DESIGN §9.2). */
+    /**
+     * The launcher is in front (activity onResume): it comes back awake, and dims after the idle time (DESIGN §9.2).
+     * Living room refreshes only now, and only while it's on screen.
+     */
     fun resume() {
         screenOff.value = false
         dim.value = 0f
-        startIdleTimer()
+        inFront()
     }
 
     /** Another app, the system screensaver or a system menu is in front: nothing dims behind it. */
     fun pause() {
         whileInFront?.cancel()
         whileInFront = null
+        polling?.cancel()
+        polling = null
     }
 
     /** Window focus: a system menu shown over the launcher takes it without pausing the activity. */
-    fun focusChanged(focused: Boolean) = if (focused) startIdleTimer() else pause()
+    fun focusChanged(focused: Boolean) = if (focused) inFront() else pause()
 
-    private fun startIdleTimer() {
+    private fun inFront() {
         idle.touch()
         whileInFront?.cancel()
         whileInFront = scope.launch { idle.run(prefs.settings.map { it.dimAfterMinutes }, dim) }
+        // onResume and the window focus that follows both land here: keep the poll that's already running.
+        if (polling?.isActive != true) polling = scope.launch { homeAssistant.pollWhile(livingRoomShown) }
     }
 
     fun go(s: Screen) { _screen.value = s }

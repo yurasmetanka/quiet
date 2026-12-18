@@ -13,9 +13,11 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- usesCleartextTraffic: Home Assistant on the LAN is plain http (HA_URL, e.g. http://192.168.1.2:8123). -->
     <application
         android:name=".QuietApp"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:label="@string/app_name"
         android:icon="@drawable/banner"
         android:banner="@drawable/banner"

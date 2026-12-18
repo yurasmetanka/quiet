@@ -4,14 +4,23 @@ import android.view.KeyEvent
 import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.quiet.launcher.controls.LIVING_ROOM
+import app.quiet.launcher.data.HaApi
+import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.DpadReader
 import app.quiet.launcher.ui.HomeRow
+import app.quiet.launcher.ui.ROWS_BUDGET
+import app.quiet.launcher.ui.SliderRow
+import app.quiet.launcher.ui.ToggleRow
+import app.quiet.launcher.ui.firstVisible
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -263,6 +272,144 @@ class NavigationTest {
         idleFor(Duration.ofMinutes(30))
         assertEquals(0f, m.dim.value)
         m.pause()
+    }
+
+    /* ---------- Controls › Living room (DESIGN §6.2 row types) ---------- */
+
+    private val sent = mutableListOf<String>()
+
+    private fun openLivingRoom() {
+        m.homeAssistant.io = Dispatchers.Unconfined
+        m.homeAssistant.connect = {
+            object : HaApi {
+                override fun states() = throw java.io.IOException("not in this test")
+                override fun template(template: String) = throw java.io.IOException("not in this test")
+                override fun call(domain: String, service: String, data: JSONObject) { sent += "$domain.$service $data" }
+            }
+        }
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { it.id == LIVING_ROOM }
+    }
+
+    private fun entity(id: String) = (m.livingRoom.value as LivingRoom.Ready).room.entities.first { it.id == id }
+
+    @Test fun livingRoomRows() {
+        openLivingRoom()
+        m.dispatch(Dpad.Right)                             // into the list: Ceiling lights, 40%
+        assertTrue(m.controls.inDetail)
+        m.dispatch(Dpad.Right)                             // → +10%, shown at once
+        assertEquals(0.5f, entity("light.ceiling").level, 0.003f)
+        m.dispatch(Dpad.Left); m.dispatch(Dpad.Left)       // ← −10% twice; ← doesn't leave a slider
+        assertEquals(0.3f, entity("light.ceiling").level, 0.003f)
+        assertTrue(m.controls.inDetail)
+        m.dispatch(Dpad.Ok)                                // OK: off
+        assertFalse(entity("light.ceiling").isOn)
+        m.dispatch(Dpad.Down); m.dispatch(Dpad.Ok)         // Desk lamp: toggles off
+        assertFalse(entity("light.desk_lamp").isOn)
+        m.dispatch(Dpad.Down); m.dispatch(Dpad.Right)      // Heater: +0.5°
+        assertEquals(21.5, entity("climate.heater").target!!, 0.0)
+        m.dispatch(Dpad.Down)                              // Scenes: first pill
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Right); m.dispatch(Dpad.Right)
+        assertEquals(2, m.controls.subIndex)               // stops at the last pill
+        m.dispatch(Dpad.Left); m.dispatch(Dpad.Ok)         // Evening
+        m.dispatch(Dpad.Left); m.dispatch(Dpad.Left)       // ← on the first pill leaves the list
+        assertFalse(m.controls.inDetail)
+        shadowOf(Looper.getMainLooper()).idle()
+        // Keys faster than HA answers: each device gets only its latest change.
+        assertEquals(
+            listOf(
+                """light.turn_off {"entity_id":"light.ceiling"}""",
+                """light.turn_off {"entity_id":"light.desk_lamp"}""",
+                """climate.set_temperature {"entity_id":"climate.heater","temperature":21.5}""",
+                """scene.turn_on {"entity_id":"scene.evening"}""",
+            ),
+            sent,
+        )
+    }
+
+    @Test fun livingRoomRowTypes() {
+        val rows = m.controls.categories().first { it.id == LIVING_ROOM }.rows
+        assertEquals("40%", (rows[0] as SliderRow).text)
+        assertTrue(rows[1] is ToggleRow)
+        m.livingRoom.value = LivingRoom.Ready(Fixtures.room.copy(entities = Fixtures.room.entities.map { it.copy(state = "off") }))
+        assertEquals("Off", (m.controls.categories().first { it.id == LIVING_ROOM }.rows[0] as SliderRow).text)
+    }
+
+    @Test fun cantReachShowsTheLineAndNoRows() {
+        m.livingRoom.value = LivingRoom.Unreachable
+        val cat = m.controls.categories().first { it.id == LIVING_ROOM }
+        assertEquals("Can't reach the living room right now", cat.description)
+        assertTrue(cat.rows.isEmpty())
+        openLivingRoom()
+        m.dispatch(Dpad.Right)
+        assertFalse(m.controls.inDetail)
+    }
+
+    @Test fun rowsGoingAwayPutFocusBackOnTheCategory() {
+        openLivingRoom()
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Down)
+        val living = m.controls.catIndex
+        m.livingRoom.value = LivingRoom.Unreachable        // HA stopped answering while focus was in its rows
+        m.dispatch(Dpad.Down)                              // acts on the categories again
+        assertFalse(m.controls.inDetail)
+        assertEquals(living + 1, m.controls.catIndex)
+    }
+
+    @Test fun focusStaysOnTheDeviceWhenRowsChange() {
+        openLivingRoom()
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Down)      // Desk lamp
+        // A refresh: the ceiling light went unavailable, so everything moved up a row.
+        m.livingRoom.value = LivingRoom.Ready(Fixtures.room.copy(entities = Fixtures.room.entities.drop(1)))
+        val rows = m.controls.categories().first { it.id == LIVING_ROOM }.rows
+        assertEquals(0, m.controls.focusedRow(rows))
+        m.dispatch(Dpad.Ok)                                // still the desk lamp, not the heater
+        assertFalse(entity("light.desk_lamp").isOn)
+        assertEquals(21.0, entity("climate.heater").target!!, 0.0)
+        m.dispatch(Dpad.Down)
+        assertEquals(1, m.controls.rowIndex)               // the heater, the row under it now
+    }
+
+    @Test fun focusFollowsTheDeviceNotItsName() {
+        openLivingRoom()
+        val lamp = Fixtures.room.entities[1]
+        val two = listOf(lamp.copy(id = "light.l1", name = "Lamp"), lamp.copy(id = "light.l2", name = "Lamp"))
+        m.livingRoom.value = LivingRoom.Ready(Fixtures.room.copy(entities = two))
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Down)      // the second "Lamp"
+        m.livingRoom.value = LivingRoom.Ready(Fixtures.room.copy(entities = listOf(Fixtures.room.entities[0]) + two))
+        m.dispatch(Dpad.Ok)
+        assertTrue(entity("light.l1").isOn)
+        assertFalse(entity("light.l2").isOn)
+    }
+
+    @Test fun aVeryDimLightCanStillBeTurnedOff() {
+        openLivingRoom()
+        m.livingRoom.value = LivingRoom.Ready(
+            Fixtures.room.copy(entities = listOf(Fixtures.room.entities[0].copy(brightness = 2))),
+        )
+        assertEquals("1%", (m.controls.categories().first { it.id == LIVING_ROOM }.rows[0] as SliderRow).text)
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Left)
+        assertFalse(entity("light.ceiling").isOn)
+    }
+
+    @Test fun longListsKeepTheFocusedRowInView() {
+        val rows = List(10) { i -> ToggleRow("Light $i", false) {} }
+        assertEquals(630, ROWS_BUDGET)
+        assertEquals(0, firstVisible(rows, 5, 0))        // rows 0..5 fit (600 px)
+        assertEquals(1, firstVisible(rows, 6, 0))        // ↓ past the bottom: one row moves out at the top
+        assertEquals(4, firstVisible(rows, 9, 1))
+        assertEquals(4, firstVisible(rows, 5, 4))        // ↑ within the window: it stays
+        assertEquals(3, firstVisible(rows, 3, 4))        // ↑ past the top
+        assertEquals(0, firstVisible(rows.take(3), 2, 6)) // rows went away: the window fills up again
+        openLivingRoom()
+        m.livingRoom.value = LivingRoom.Ready(
+            Fixtures.room.copy(entities = List(12) { Fixtures.room.entities[1].copy(id = "light.l$it", name = "Lamp $it") }),
+        )
+        m.dispatch(Dpad.Right)
+        repeat(11) { m.dispatch(Dpad.Down) }
+        assertEquals(11, m.controls.rowIndex)
+        assertEquals(6, m.controls.rowFirst)
+        repeat(3) { m.dispatch(Dpad.Up) }
+        assertEquals(6, m.controls.rowFirst)
     }
 
     @Test fun longOkFiresOnceAndSwallowsRelease() {
