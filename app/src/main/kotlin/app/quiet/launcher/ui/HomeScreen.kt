@@ -39,12 +39,21 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.LauncherModel
 import app.quiet.launcher.Screen
@@ -63,8 +72,11 @@ class HomeState(private val m: LauncherModel) {
     var row by mutableStateOf(HomeRow.Favourites)
     var favIndex by mutableIntStateOf(0)
     var contIndex by mutableIntStateOf(0)
-    /** The focused Continue item (app, title): focus follows it when the list re-sorts, newest first. */
-    private var contKey: Pair<String, String>? = null
+    /**
+     * The focused Continue item (app, title): focus follows it when the list re-sorts, newest first. State, so the
+     * screen redraws when it changes: [focusedContIndex] reads only this while the item is in the list.
+     */
+    private var contKey by mutableStateOf<Pair<String, String>?>(null)
     /** Index being moved in move mode, or -1. */
     var moving by mutableIntStateOf(-1)
 
@@ -217,13 +229,15 @@ fun HomeScreen(m: LauncherModel) {
 
         // Favourites
         SectionLabel("Favourites", Modifier.offset(x = Space.SAFE_X.dp, y = 556.dp))
+        // Every name sits on the focused name's baseline, so the row never bobs while a name grows or shrinks.
+        val baseline = rememberTextMeasurer().measure("A", favouriteStyle(1f)).firstBaseline.roundToInt()
         Row(
             Modifier.offset(x = Space.SAFE_X.dp, y = (556 + 24 + 22).dp),
             horizontalArrangement = Arrangement.spacedBy(60.dp),
         ) {
             favs.forEachIndexed { i, app ->
                 val focused = row == HomeRow.Favourites && fi == i
-                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline().glowAnchor(m, Screen.Home, focused))
+                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.onBaseline(baseline).glowAnchor(m, Screen.Home, focused))
             }
         }
 
@@ -268,24 +282,36 @@ fun HomeScreen(m: LauncherModel) {
     }
 }
 
+/**
+ * A favourite between unfocused (46 / 300) and focused (76 / 500, -0.02em), at [t] from 0 to 1. Size, weight and
+ * spacing move together, so focus slides from one name to the next instead of jumping (DESIGN §5.4).
+ */
+private fun favouriteStyle(t: Float) = Type.favourite.copy(
+    fontFamily = ManropeFocusWeights,
+    fontSize = lerp(Type.favourite.fontSize.value, Type.favouriteFocused.fontSize.value, t).sp,
+    fontWeight = FontWeight((300 + (200 * t / 20).roundToInt() * 20)),
+    letterSpacing = (Type.favouriteFocused.letterSpacing.value * t).em,
+)
+
+/** Places this item so its first baseline is [y] px from the top. */
+private fun Modifier.onBaseline(y: Int) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val top = (y - p[FirstBaseline]).coerceAtLeast(0)
+    layout(p.width, p.height + top) { p.place(0, top) }
+}
+
 @Composable
 private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modifier: Modifier) {
     val c = LocalColors.current
-    val size by animateFloatAsState(if (focused) 76f else 46f, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "size")
-    val color by animateColorAsState(if (focused) c.textStrong else c.textSecondary, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "color")
+    val t by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "focus")
     Column(modifier) {
-        QText(
-            label,
-            Type.favourite.copy(
-                fontSize = androidx.compose.ui.unit.TextUnit(size, androidx.compose.ui.unit.TextUnitType.Sp),
-                fontWeight = androidx.compose.ui.text.font.FontWeight(if (focused) 500 else 300),
-                letterSpacing = if (focused) Type.favouriteFocused.letterSpacing else Type.favourite.letterSpacing,
-            ),
-            color,
-            Modifier.widthIn(max = 360.dp),
-        )
+        // The 360 px cap (DESIGN §10) is for the unfocused size; it grows with the text, so a name that fits
+        // unfocused isn't cut when it's focused.
+        val style = favouriteStyle(t)
+        val cap = 360 * style.fontSize.value / Type.favourite.fontSize.value
+        QText(label, style, lerp(c.textSecondary, c.textStrong, t), Modifier.widthIn(max = cap.dp))
         // In move mode the underline stays; the item simply follows the D-pad (DESIGN §3.1).
-        FocusUnderline(56.dp, 4.dp, focused || moving)
+        FocusUnderline(56.dp, 4.dp, focused || moving, Modifier.alpha(if (moving) 1f else t))
     }
 }
 
@@ -294,7 +320,7 @@ private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modi
 private fun ContinueEntry(item: ContinueItem, focused: Boolean, modifier: Modifier) {
     val c = LocalColors.current
     val color by animateColorAsState(if (focused) c.textStrong else c.textPrimary, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "color")
-    Column(modifier.widthIn(max = 420.dp)) {
+    Column(modifier.widthIn(max = 420.dp).semantics(mergeDescendants = true) { selected = focused }) {
         Box {
             QText(item.title, Type.continueTitle.copy(fontWeight = FontWeight(if (focused) 500 else 400)), color)
             // In the gap under the title, so focus never moves the meta row.

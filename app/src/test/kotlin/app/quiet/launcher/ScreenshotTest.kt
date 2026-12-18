@@ -2,6 +2,9 @@ package app.quiet.launcher
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.controls.LIVING_ROOM
@@ -33,13 +36,18 @@ class ScreenshotTest {
     /** The model of the last [shoot], for checks after the picture. */
     private lateinit var shot: LauncherModel
 
-    private fun shoot(name: String, theme: ThemeMode, setup: (LauncherModel) -> Unit = {}) {
+    /** [setup] runs before the screen is drawn. */
+    private fun shoot(name: String, theme: ThemeMode, setup: (LauncherModel) -> Unit = {}) = shoot(name, theme, emptyList(), setup)
+
+    /** [keys] are pressed after the screen is drawn, as on the TV, so the drawn focus must follow them. */
+    private fun shoot(name: String, theme: ThemeMode, keys: List<Dpad>, setup: (LauncherModel) -> Unit = {}) {
         val m = LauncherModel(ApplicationProvider.getApplicationContext(), MainScope())
         shot = m
         Fixtures.fill(m)
         m.prefs.update { it.copy(theme = theme) }
         setup(m)
         rule.setContent { QuietRoot(m) }
+        keys.forEach { rule.runOnIdle { m.dispatch(it) }; rule.mainClock.advanceTimeBy(500) }
         rule.mainClock.advanceTimeBy(2000)
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
@@ -52,8 +60,13 @@ class ScreenshotTest {
     @Test fun darkHome() = shoot("dark-home", ThemeMode.Dark)
     @Test fun lightHome() = shoot("light-home", ThemeMode.Light)
     /** Not in the mocks: focus on Continue watching (DESIGN §6.1: as on the Apps grid). */
-    @Test fun darkHomeContinueFocused() = shoot("dark-home-continue-focused", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Right) }
-    @Test fun lightHomeContinueFocused() = shoot("light-home-continue-focused", ThemeMode.Light) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Right) }
+    @Test fun darkHomeContinueFocused() {
+        shoot("dark-home-continue-focused", ThemeMode.Dark, keys = listOf(Dpad.Down, Dpad.Right, Dpad.Right))
+        // Keys pressed while Home is on screen move the drawn focus too (it once stayed on the first item).
+        rule.onNodeWithText(Fixtures.cont[2].title).assertIsSelected()
+        rule.onNodeWithText(Fixtures.cont[0].title).assertIsNotSelected()
+    }
+    @Test fun lightHomeContinueFocused() = shoot("light-home-continue-focused", ThemeMode.Light, keys = listOf(Dpad.Down, Dpad.Right))
     /** Six items with a long title (420 px, DESIGN §10), focus on the last: the row scrolls to keep it in view. */
     @Test fun darkHomeContinueScrolled() = shoot("dark-home-continue-scrolled", ThemeMode.Dark) {
         it.continueWatching.value = Fixtures.cont + Fixtures.cont.take(2).map { c -> c.copy(title = "${c.title}: The Extended Director's Cut, Part Two") }

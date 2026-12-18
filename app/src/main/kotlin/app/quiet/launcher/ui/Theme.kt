@@ -111,6 +111,14 @@ val Manrope = FontFamily(
     }
 )
 
+/** Weights 300..500 in steps of 20, so a favourite's weight can move with its size on focus (DESIGN §5.4). */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val ManropeFocusWeights = FontFamily(
+    (300..500 step 20).map { w ->
+        Font(R.font.manrope, weight = FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+    }
+)
+
 fun quietText(
     size: Int,
     weight: Int = 400,
