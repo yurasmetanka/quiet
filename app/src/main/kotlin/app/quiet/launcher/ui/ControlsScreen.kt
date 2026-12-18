@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,6 +125,8 @@ data class Category(
     val rows: List<DetailRow>,
     /** Custom content between the description and the rows (Now playing's title and progress). */
     val header: (@Composable () -> Unit)? = null,
+    /** The detail panel's title, when it isn't [title] ("Nothing playing"). */
+    val heading: String = title,
 )
 
 /* ---------- State + keys ---------- */
@@ -153,23 +158,24 @@ class ControlsState(private val m: LauncherModel) {
         val ci = currentIndex(cats)
         val cat = cats[ci]
         picker?.let { p -> pickerKey(d, p); return }
+        // The rows went away under focus (e.g. playback stopped): focus is back on the category.
+        inDetail = inDetail(cat)
         if (!inDetail) {
             when (d) {
                 Dpad.Up -> if (ci > 0) selectCat(ci - 1, cats)
                 Dpad.Down -> if (ci < cats.size - 1) selectCat(ci + 1, cats) else m.go(Screen.Home)
-                Dpad.Right, Dpad.Ok -> if (cat.rows.isNotEmpty()) { inDetail = true; rowIndex = 0; subIndex = 0 }
+                Dpad.Right, Dpad.Ok -> if (cat.rows.isNotEmpty()) { inDetail = true; rowIndex = 0; subIndex = cat.rows[0].firstSub() }
                 Dpad.Back -> m.go(Screen.Home)
                 else -> Unit
             }
             return
         }
         val rows = cat.rows
-        if (rows.isEmpty()) { inDetail = false; return }
         rowIndex = rowIndex.coerceIn(0, rows.size - 1)
         val row = rows[rowIndex]
         when (d) {
-            Dpad.Up -> if (rowIndex > 0) { rowIndex--; subIndex = 0 }
-            Dpad.Down -> if (rowIndex < rows.size - 1) { rowIndex++; subIndex = 0 }
+            Dpad.Up -> if (rowIndex > 0) { rowIndex--; subIndex = rows[rowIndex].firstSub() }
+            Dpad.Down -> if (rowIndex < rows.size - 1) { rowIndex++; subIndex = rows[rowIndex].firstSub() }
             Dpad.Back -> inDetail = false
             Dpad.Left, Dpad.Right -> {
                 val dir = if (d == Dpad.Left) -1 else 1
@@ -194,6 +200,12 @@ class ControlsState(private val m: LauncherModel) {
             }
         }
     }
+
+    /** Whether focus is in [cat]'s detail list; false once the list is empty, whatever [inDetail] says. */
+    fun inDetail(cat: Category?) = inDetail && !cat?.rows.isNullOrEmpty()
+
+    /** Where focus lands inside a row: the media buttons start on play/pause, the main action. */
+    private fun DetailRow.firstSub() = if (this is MediaButtonsRow) 1 else 0
 
     /** ← on the first pill/button leaves the list; returns whether the key was used inside the row. */
     private fun moveSub(dir: Int, n: Int): Boolean {
@@ -228,10 +240,14 @@ fun ControlsScreen(m: LauncherModel) {
     // Collect everything categories read, so the screen recomposes when it changes.
     m.prefs.settings.collectAsStateWithLifecycle().value
     m.nowPlaying.collectAsStateWithLifecycle().value
+    m.mediaAccess.collectAsStateWithLifecycle().value
     m.controlsVersion.collectAsStateWithLifecycle().value
     val s = m.controls
     val cats = s.categories()
     val ci = s.currentIndex(cats)
+    val inDetail = s.inDetail(cats.getOrNull(ci))
+    // Focus that fell back to the category stays there, even if the rows come back.
+    SideEffect { if (!inDetail) s.inDetail = false }
     val now = rememberNow()
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -249,7 +265,7 @@ fun ControlsScreen(m: LauncherModel) {
         Column(Modifier.offset(x = 92.dp, y = 176.dp).width(536.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             cats.forEachIndexed { i, cat ->
                 val selected = i == ci
-                val focused = selected && !s.inDetail && s.picker == null
+                val focused = selected && !inDetail && s.picker == null
                 Slab(focused = focused, selected = selected && !focused, radius = 20) {
                     Row(Modifier.height(92.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                         val fg = when { focused -> c.focusText; selected -> c.textStrong; else -> c.textSecondary }
@@ -265,7 +281,7 @@ fun ControlsScreen(m: LauncherModel) {
         Box(Modifier.offset(x = 680.dp, y = 176.dp).width(1.dp).height(760.dp).background(c.hairline))
 
         // Detail panel
-        cats.getOrNull(ci)?.let { cat -> DetailPanel(cat, s) }
+        cats.getOrNull(ci)?.let { cat -> DetailPanel(cat, s, inDetail) }
 
         Row(
             Modifier.align(Alignment.BottomStart).padding(start = Space.SAFE_X.dp, bottom = Space.FOOTER_BOTTOM.dp),
@@ -279,11 +295,11 @@ fun ControlsScreen(m: LauncherModel) {
 }
 
 @Composable
-private fun DetailPanel(cat: Category, s: ControlsState) {
+private fun DetailPanel(cat: Category, s: ControlsState, inDetail: Boolean) {
     val c = LocalColors.current
     Column(Modifier.offset(x = 760.dp, y = 176.dp).width(1040.dp)) {
         val p = s.picker
-        QText(p?.label ?: cat.title, Type.detailTitle, c.textStrong)
+        QText(p?.label ?: cat.heading, Type.detailTitle, c.textStrong, Modifier.cssLineHeight(52, 1.1f))
         val desc = if (p != null) null else cat.description
         if (desc != null) {
             Spacer(Modifier.height(8.dp))
@@ -301,8 +317,9 @@ private fun DetailPanel(cat: Category, s: ControlsState) {
             }
         } else {
             cat.rows.forEachIndexed { i, row ->
-                val focused = s.inDetail && i == s.rowIndex
-                DetailRowView(row, focused, last = i == cat.rows.size - 1, sub = if (focused) s.subIndex else -1)
+                val focused = inDetail && i == s.rowIndex
+                if (row is MediaButtonsRow) MediaButtons(row, if (focused) s.subIndex else -1)
+                else DetailRowView(row, focused, last = i == cat.rows.size - 1, sub = if (focused) s.subIndex else -1)
             }
         }
     }
@@ -360,7 +377,7 @@ private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: 
     val c = LocalColors.current
     val twoLine = row.sub != null
     RowFrame(focused, last, height = if (twoLine) 112 else 100) { fg, fg2 ->
-        if (row !is MediaButtonsRow && row !is PillsRow) {
+        if (row !is PillsRow) {
             Column(Modifier.weight(1f, fill = row !is SliderRow && row !is StepperRow).then(if (row is SliderRow || row is StepperRow) Modifier.width(240.dp) else Modifier)) {
                 QText(row.label, Type.rowLabel, fg)
                 row.sub?.let { QText(it, Type.rowSub, fg2) }
@@ -406,16 +423,32 @@ private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: 
                     }
                 }
             }
-            is MediaButtonsRow -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                listOf(MediaGlyph.Previous, if (row.playing) MediaGlyph.Pause else MediaGlyph.Play, MediaGlyph.Next).forEachIndexed { i, g ->
-                    val on = i == sub
-                    Box(
-                        Modifier.size(68.dp)
-                            .then(if (on) Modifier.background(c.focusText, CircleShape) else Modifier.border(1.dp, if (focused) fg2 else c.border, CircleShape)),
-                        contentAlignment = Alignment.Center,
-                    ) { MediaIcon(g, if (on) c.focusBg else fg, 20.dp) }
-                }
-            }
+            is MediaButtonsRow -> Unit // drawn by MediaButtons, without a row frame
+        }
+    }
+}
+
+/**
+ * Previous / play-pause / next: 68 px round outline buttons 16 apart, no row frame (DESIGN §6.2 item 4,
+ * reference/dark-controls-now-playing.html). The focused button is the slab, so no large bright bar appears (§9).
+ */
+@Composable
+private fun MediaButtons(row: MediaButtonsRow, focused: Int) {
+    val c = LocalColors.current
+    val buttons = listOf(
+        MediaGlyph.Previous to "Previous track",
+        if (row.playing) MediaGlyph.Pause to "Pause" else MediaGlyph.Play to "Play",
+        MediaGlyph.Next to "Next track",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        buttons.forEachIndexed { i, (glyph, label) ->
+            val on = i == focused
+            Box(
+                Modifier.size(68.dp)
+                    .semantics { contentDescription = label }
+                    .then(if (on) Modifier.focusRing(c.focusRing, 34).background(c.focusBg, CircleShape) else Modifier.border(1.dp, c.border, CircleShape)),
+                contentAlignment = Alignment.Center,
+            ) { MediaIcon(glyph, if (on) c.focusText else c.textPrimary, 22.dp) }
         }
     }
 }

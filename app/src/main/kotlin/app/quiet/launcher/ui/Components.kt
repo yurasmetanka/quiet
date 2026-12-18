@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,13 @@ fun QText(
         softWrap = maxLines > 1,
     )
 }
+
+/**
+ * Sizes a one-line text like CSS `line-height: [lineHeight]` (the reference HTML) where that is below Manrope's own
+ * 1.366: Compose keeps the glyphs inside the box, so take the difference off above and below here instead.
+ */
+fun Modifier.cssLineHeight(fontSize: Int, lineHeight: Float): Modifier =
+    trimVertical(((1.366f - lineHeight) * fontSize / 2).dp)
 
 /** UPPERCASE section label, 20/500, tracking 0.16em, secondary. */
 @Composable
@@ -138,31 +146,22 @@ fun Dot(size: Dp, color: Color, modifier: Modifier = Modifier) {
 /** Filled media glyphs (the only filled icons, DESIGN §5.3). */
 enum class MediaGlyph { Play, Pause, Previous, Next }
 
+/** Drawn from the reference SVGs' 24-unit viewBox (docs/design/reference), so they keep its padding. */
 @Composable
 fun MediaIcon(glyph: MediaGlyph, color: Color, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        fun tri(x0: Float, x1: Float) = androidx.compose.ui.graphics.Path().apply {
-            moveTo(x0, 0f); lineTo(x1, h / 2); lineTo(x0, h); close()
-        }
-        fun triLeft(x0: Float, x1: Float) = androidx.compose.ui.graphics.Path().apply {
-            moveTo(x1, 0f); lineTo(x0, h / 2); lineTo(x1, h); close()
-        }
+        val u = this.size.width / 24f
+        fun bar(x: Float, y: Float, w: Float, h: Float) =
+            drawRoundRect(color, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(u))
+        fun tri(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float) = drawPath(
+            androidx.compose.ui.graphics.Path().apply { moveTo(x0 * u, y0 * u); lineTo(x1 * u, y1 * u); lineTo(x2 * u, y2 * u); close() },
+            color,
+        )
         when (glyph) {
-            MediaGlyph.Play -> drawPath(tri(w * 0.15f, w * 0.95f), color)
-            MediaGlyph.Pause -> {
-                drawRect(color, Offset(w * 0.18f, 0f), Size(w * 0.22f, h))
-                drawRect(color, Offset(w * 0.60f, 0f), Size(w * 0.22f, h))
-            }
-            MediaGlyph.Next -> {
-                drawPath(tri(0f, w * 0.78f), color)
-                drawRect(color, Offset(w * 0.8f, 0f), Size(w * 0.16f, h))
-            }
-            MediaGlyph.Previous -> {
-                drawRect(color, Offset(w * 0.04f, 0f), Size(w * 0.16f, h))
-                drawPath(triLeft(w * 0.22f, w), color)
-            }
+            MediaGlyph.Play -> tri(7f, 4f, 19f, 12f, 7f, 20f)
+            MediaGlyph.Pause -> { bar(6f, 4f, 4f, 16f); bar(14f, 4f, 4f, 16f) }
+            MediaGlyph.Previous -> { tri(19f, 20f, 9f, 12f, 19f, 4f); bar(4f, 5f, 2.4f, 14f) }
+            MediaGlyph.Next -> { tri(5f, 4f, 15f, 12f, 5f, 20f); bar(17.6f, 5f, 2.4f, 14f) }
         }
     }
 }

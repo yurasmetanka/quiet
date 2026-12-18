@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -66,11 +69,22 @@ class HomeState(private val m: LauncherModel) {
 
     fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; moving = -1 }
 
+    /** [row], or where focus falls back to once that row is gone (playback stopped, Continue emptied). */
+    fun focusedRow(): HomeRow {
+        val cont = m.continueWatching.value.isNotEmpty()
+        return when {
+            row == HomeRow.Mini && m.nowPlaying.value == null -> if (cont) HomeRow.Continue else HomeRow.Favourites
+            row == HomeRow.Continue && !cont -> HomeRow.Favourites
+            else -> row
+        }
+    }
+
     fun onKey(d: Dpad) {
         val favs = favourites()
         val cont = m.continueWatching.value
         val mini = m.nowPlaying.value != null
         if (moving >= 0) { moveKey(d, favs); return }
+        row = focusedRow()
         when (row) {
             HomeRow.Favourites -> when (d) {
                 Dpad.Left -> favIndex = (favIndex - 1).coerceAtLeast(0)
@@ -103,9 +117,6 @@ class HomeState(private val m: LauncherModel) {
                 else -> Unit
             }
         }
-        // Keep focus valid when the data under it changed.
-        if (row == HomeRow.Continue && cont.isEmpty()) row = HomeRow.Favourites
-        if (row == HomeRow.Mini && !mini) row = if (cont.isNotEmpty()) HomeRow.Continue else HomeRow.Favourites
     }
 
     private fun moveKey(d: Dpad, favs: List<AppEntry>) {
@@ -140,6 +151,9 @@ fun HomeScreen(m: LauncherModel) {
     val s = m.home
     @Suppress("UNUSED_EXPRESSION") apps; settings // recompose when either changes
     val favs = s.favourites()
+    val row = s.focusedRow()
+    // Focus that fell back stays there, even if the mini player comes back.
+    SideEffect { s.row = row }
     val now = rememberNow()
     val ctx = LocalContext.current
 
@@ -178,7 +192,7 @@ fun HomeScreen(m: LauncherModel) {
             horizontalArrangement = Arrangement.spacedBy(60.dp),
         ) {
             favs.forEachIndexed { i, app ->
-                val focused = s.row == HomeRow.Favourites && s.favIndex == i
+                val focused = row == HomeRow.Favourites && s.favIndex == i
                 FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline())
             }
         }
@@ -191,7 +205,7 @@ fun HomeScreen(m: LauncherModel) {
                 horizontalArrangement = Arrangement.spacedBy(72.dp),
             ) {
                 cont.forEachIndexed { i, item ->
-                    val focused = s.row == HomeRow.Continue && s.contIndex == i
+                    val focused = row == HomeRow.Continue && s.contIndex == i
                     Column(Modifier.widthIn(max = 420.dp)) {
                         QText(item.title, Type.continueTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(if (focused) 500 else 400)), if (focused) c.textStrong else c.textPrimary)
                         FocusUnderline(44.dp, 3.dp, focused, Modifier.padding(top = 4.dp))
@@ -212,7 +226,8 @@ fun HomeScreen(m: LauncherModel) {
         ) {
             EdgeHint("All apps", Chevron.Down)
             Spacer(Modifier.weight(1f))
-            playing?.let { p -> MiniPlayer(p.sourceApp, p.title, p.artist, p.isPlaying, s.row == HomeRow.Mini) }
+            // Hidden with no session, or without access to sessions (DESIGN §10).
+            playing?.let { p -> MiniPlayer(p.sourceApp, p.title, p.artist, p.isPlaying, row == HomeRow.Mini) }
         }
     }
 }
@@ -238,25 +253,28 @@ private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modi
     }
 }
 
+/** Footer, right: source app, "Track — Artist", then a 52 px play/pause button (DESIGN §6.1). */
 @Composable
 private fun MiniPlayer(source: String, title: String, artist: String, playing: Boolean, focused: Boolean) {
     val c = LocalColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(max = 760.dp), horizontalAlignment = Alignment.End) {
             QText(source.uppercase(), Type.miniLabel, c.textSecondary)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
             androidx.compose.foundation.text.BasicText(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = c.textPrimary)) { append(title) }
-                    withStyle(SpanStyle(color = c.textSecondary)) { append(" — $artist") }
+                    if (artist.isNotEmpty()) withStyle(SpanStyle(color = c.textSecondary)) { append(" — $artist") }
                 },
                 style = Type.track,
                 maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(20.dp))
         Box(
             Modifier.size(52.dp)
+                .semantics { contentDescription = if (playing) "Pause" else "Play" }
                 .border(if (focused) 3.dp else 1.dp, if (focused) c.accent else c.border, CircleShape),
             contentAlignment = Alignment.Center,
         ) { PlayPauseGlyph(playing, c.textPrimary, 16.dp) }

@@ -85,6 +85,95 @@ class NavigationTest {
         m.dispatch(Dpad.Back); assertEquals(Screen.Home, m.screen.value)
     }
 
+    private fun openNowPlaying() {
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { it.id == "playing" }
+    }
+
+    @Test fun nowPlayingButtonsStartOnPlayPause() {
+        var calls = ""
+        m.playPause = { calls += "p" }; m.skipNext = { calls += "n" }; m.skipPrevious = { calls += "b" }
+        openNowPlaying()
+        m.dispatch(Dpad.Right)
+        assertTrue(m.controls.inDetail); assertEquals(1, m.controls.subIndex)
+        m.dispatch(Dpad.Ok)
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Right); assertEquals(2, m.controls.subIndex)
+        m.dispatch(Dpad.Ok)
+        m.dispatch(Dpad.Left); m.dispatch(Dpad.Left); assertEquals(0, m.controls.subIndex)
+        m.dispatch(Dpad.Ok)
+        assertEquals("pnb", calls)
+        m.dispatch(Dpad.Left); assertTrue(!m.controls.inDetail) // ← on the first button leaves the list
+    }
+
+    @Test fun nothingPlayingHasNoList() {
+        m.nowPlaying.value = null
+        openNowPlaying()
+        assertEquals("Nothing playing", m.controls.categories().first { it.id == "playing" }.heading)
+        m.dispatch(Dpad.Right); assertTrue(!m.controls.inDetail)
+    }
+
+    @Test fun noMediaAccessSaysHowToFixIt() {
+        m.nowPlaying.value = null
+        m.mediaAccess.value = false
+        val cat = m.controls.categories().first { it.id == "playing" }
+        assertEquals("Nothing playing", cat.heading)
+        assertTrue(cat.description!!.contains("./install.sh"))
+        assertTrue(cat.rows.isEmpty())
+    }
+
+    @Test fun playbackStoppingUnderFocusReturnsToCategory() {
+        openNowPlaying()
+        val ci = m.controls.catIndex
+        m.dispatch(Dpad.Right); assertTrue(m.controls.inDetail)
+        m.nowPlaying.value = null
+        assertTrue(!m.controls.inDetail(m.controls.categories()[ci])) // drawn on the category at once
+        m.dispatch(Dpad.Up) // and the next key acts there
+        assertTrue(!m.controls.inDetail); assertEquals(ci - 1, m.controls.catIndex)
+    }
+
+    @Test fun miniPlayerFocusFallsBackWhenPlaybackStops() {
+        m.dispatch(Dpad.Down)
+        repeat(10) { m.dispatch(Dpad.Right) }
+        assertEquals(HomeRow.Mini, m.home.row)
+        m.nowPlaying.value = null
+        assertEquals(HomeRow.Continue, m.home.focusedRow())
+        m.dispatch(Dpad.Left)
+        assertEquals(HomeRow.Continue, m.home.row); assertEquals(Fixtures.cont.size - 2, m.home.contIndex)
+    }
+
+    @Test fun mediaKeyControlsTheSessionOrPassesThrough() {
+        var calls = 0
+        m.playPause = { calls++ }
+        val t = SystemClock.uptimeMillis()
+        val down = KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+        val up = KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+        assertTrue(m.onKey(down)); assertTrue(m.onKey(up))
+        assertEquals(1, calls)
+        // No session we can see: the system routes the key to whatever is playing.
+        m.nowPlaying.value = null
+        assertTrue(!m.onKey(down)); assertTrue(!m.onKey(up))
+        assertEquals(1, calls)
+    }
+
+    @Test fun mediaKeyPressIsNeverSplit() {
+        var calls = 0
+        m.playPause = { calls++ }
+        val t = SystemClock.uptimeMillis()
+        val down = KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+        val up = KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0)
+        // The system's down resumes a session we didn't show; its up must go to the system too.
+        m.nowPlaying.value = null
+        assertTrue(!m.onKey(down))
+        m.nowPlaying.value = Fixtures.playing
+        assertTrue(!m.onKey(up))
+        assertEquals(0, calls)
+        // And the other way round: a press that started as ours ends as ours.
+        assertTrue(m.onKey(down))
+        m.nowPlaying.value = null
+        assertTrue(m.onKey(up))
+        assertEquals(1, calls)
+    }
+
     @Test fun firstKeyAfterDimOnlyWakes() {
         m.dim.value = 0.75f
         val t = SystemClock.uptimeMillis()

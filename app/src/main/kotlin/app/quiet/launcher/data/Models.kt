@@ -29,13 +29,25 @@ data class ContinueItem(
     val artwork: Bitmap? = null,
 )
 
-/** The active media session (mini player, Now playing). */
+/** The active media session (mini player, Now playing). Filled by media/Media.kt. */
 data class NowPlaying(
     val sourceApp: String,
     val title: String,
+    /** May be empty. */
     val artist: String,
     val isPlaying: Boolean,
+    /** Position at [readAt]. */
     val positionMs: Long,
+    /** 0 when unknown (live streams): no progress bar then. */
     val durationMs: Long,
     val artwork: Bitmap? = null,
-)
+    /** `SystemClock.elapsedRealtime()` when [positionMs] was read; 0 = a fixed position that doesn't advance. */
+    val readAt: Long = 0,
+    val speed: Float = 1f,
+) {
+    /** The position at [now] (elapsed realtime): advances from [positionMs] while playing, within 0..duration. */
+    fun positionAt(now: Long): Long {
+        val p = if (isPlaying && readAt > 0) positionMs + ((now - readAt).coerceAtLeast(0) * speed).toLong() else positionMs
+        return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+    }
+}

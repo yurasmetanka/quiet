@@ -23,7 +23,7 @@ object Fixtures {
         ContinueItem("Salt & Iron", "21 min left · Prime Video · Film", 0.8f, "pkg.primevideo", null),
         ContinueItem("Halcyon", "48 min left · Plex · S3 E1", 0.15f, "pkg.plex", null),
     )
-    val playing = NowPlaying("Spotify", "Ashen Light", "Vesper Hall", true, 84_000, 242_000)
+    val playing = NowPlaying("Spotify", "Ashen Light", "Vesper Hall", true, 108_000, 252_000)
 
     fun fill(m: LauncherModel) {
         m.apps.setApps(apps)

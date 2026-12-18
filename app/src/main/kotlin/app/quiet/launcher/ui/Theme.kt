@@ -134,6 +134,8 @@ object Type {
     val pageTitle = quietText(56, 300, (-0.02).em, lineHeight = 1.1f)
     val detailTitle = quietText(52, 300, (-0.02).em, lineHeight = 1.1f)
     val nowPlayingTitle = quietText(64, 300, (-0.02).em, lineHeight = 1.1f)
+    val artist = quietText(30, 300)
+    val mediaTime = quietText(21, 400, tabular = true)
     val favouriteFocused = quietText(76, 500, (-0.02).em, lineHeight = 1.0f)
     val favourite = quietText(46, 300, lineHeight = 1.0f)
     val weather = quietText(32, 300)

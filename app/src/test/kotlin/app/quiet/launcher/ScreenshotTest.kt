@@ -48,5 +48,20 @@ class ScreenshotTest {
         it.dispatch(Dpad.Up); it.controls.catIndex = 0; it.dispatch(Dpad.Right)
     }
 
+    private fun nowPlaying(m: LauncherModel) {
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { c -> c.id == "playing" }
+    }
+    @Test fun darkControlsNowPlaying() = shoot("dark-controls-now-playing", ThemeMode.Dark, ::nowPlaying)
+    @Test fun lightControlsNowPlaying() = shoot("light-controls-now-playing", ThemeMode.Light, ::nowPlaying)
+    /** Not in the mocks: focus on the pause button (DESIGN §5.4 slab). */
+    @Test fun darkControlsNowPlayingFocused() = shoot("dark-controls-now-playing-focused", ThemeMode.Dark) { nowPlaying(it); it.dispatch(Dpad.Right) }
+    @Test fun lightControlsNowPlayingFocused() = shoot("light-controls-now-playing-focused", ThemeMode.Light) { nowPlaying(it); it.dispatch(Dpad.Right) }
+    /** DESIGN §10 "No media session"; and without listener access, with the install.sh hint. */
+    @Test fun darkControlsNothingPlaying() = shoot("dark-controls-nothing-playing", ThemeMode.Dark) { it.nowPlaying.value = null; nowPlaying(it) }
+    @Test fun darkControlsNoMediaAccess() = shoot("dark-controls-no-media-access", ThemeMode.Dark) {
+        it.nowPlaying.value = null; it.mediaAccess.value = false; nowPlaying(it)
+    }
+
     @Suppress("unused") private val keep = KeyEvent.KEYCODE_DPAD_UP
 }

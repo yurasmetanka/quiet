@@ -14,6 +14,7 @@ import app.quiet.launcher.data.Prefs
 import app.quiet.launcher.data.ThemeMode
 import app.quiet.launcher.data.WeatherRepository
 import app.quiet.launcher.data.isDaytime
+import app.quiet.launcher.media.Media
 import app.quiet.launcher.ui.AppsState
 import app.quiet.launcher.ui.ControlsState
 import app.quiet.launcher.ui.DarkColors
@@ -59,6 +60,8 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val weather = MutableStateFlow<Weather?>(null)
     val continueWatching = MutableStateFlow<List<ContinueItem>>(emptyList())
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
+    /** False when Quiet may not read media sessions (install.sh grants it): Now playing then says so. */
+    val mediaAccess = MutableStateFlow(true)
 
     /** Bump to make Controls re-read its categories (inputs changed, smart-home state arrived, ...). */
     val controlsVersion = MutableStateFlow(0)
@@ -68,6 +71,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     var playPause: () -> Unit = {}
     var skipNext: () -> Unit = {}
     var skipPrevious: () -> Unit = {}
+    private val media = Media(this) // after the hooks it fills
 
     /** Whole-UI offset for OLED pixel shift (DESIGN §9.5), in design px. */
     val pixelShift = MutableStateFlow(IntOffset.Zero)
@@ -79,13 +83,15 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val screenOff = MutableStateFlow(false)
 
     private val reader = DpadReader()
+    private var mediaKeyOurs = false
     private val idle = IdleDimmer()
     private var whileStarted: Job? = null
     private var whileInFront: Job? = null
 
-    /** The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels. */
+    /** The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media. */
     fun start() {
         apps.start()
+        media.start()
         whileStarted?.cancel()
         whileStarted = scope.launch {
             launch { forecast.keepFresh(weather) }
@@ -96,6 +102,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     fun stop() {
         whileStarted?.cancel()
         whileStarted = null
+        media.stop()
         apps.stop()
     }
 
@@ -145,7 +152,11 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
             }
             return true
         }
-        if (e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && nowPlaying.value != null) {
+        if (e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            // Ours if we show a session when it goes down; otherwise the system routes the whole press to
+            // whatever is playing. Never split a press between the two.
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) mediaKeyOurs = nowPlaying.value != null
+            if (!mediaKeyOurs) return false
             if (e.action == KeyEvent.ACTION_UP) playPause()
             return true
         }
