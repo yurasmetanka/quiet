@@ -5,10 +5,13 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -70,12 +73,27 @@ class ConfigProviderTest {
         assertEquals("android.permission.DUMP", info.writePermission)
     }
 
-    @Test fun shellWritesThroughAPipe() {
-        ShadowBinder.setCallingUid(2000)
-        val sink = provider.openFile(uri, "w")
-        ParcelFileDescriptor.AutoCloseOutputStream(sink).use { it.write("HA_TOKEN=t0k\n#push 7\n".toByteArray()) }
-        val deadline = System.currentTimeMillis() + 5000
-        while (ConfigProvider.secret(context, "HA_TOKEN") == null && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    /** What openFile's reader thread does with its end of the pipe: read the push to the end, store it, close it. */
+    @Test fun receivesAPushFromThePipe() {
+        var closed = false
+        val pipe = object : ByteArrayInputStream("HA_TOKEN=t0k\n#push 7\n".toByteArray()) {
+            override fun close() { closed = true }
+        }
+        assertEquals(1, ConfigProvider.receive(context, pipe))
         assertEquals("t0k", ConfigProvider.secret(context, "HA_TOKEN"))
+        assertTrue(closed)
+    }
+
+    /**
+     * The shell gets the write end of a pipe. Robolectric's createPipe is no real pipe (both ends open one file, so the
+     * reader thread may read before the write), hence this sends a push cut short: whatever the thread reads, it stores
+     * nothing. What it stores is [receivesAPushFromThePipe].
+     */
+    @Test fun shellGetsAWritablePipe() {
+        ShadowBinder.setCallingUid(2000)
+        assertThrows(FileNotFoundException::class.java) { provider.openFile(uri, "r") }
+        val sink = provider.openFile(uri, "w")
+        assertTrue(sink.fileDescriptor.valid())
+        ParcelFileDescriptor.AutoCloseOutputStream(sink).use { it.write("HA_TOKEN=t0k\n".toByteArray()) }
     }
 }

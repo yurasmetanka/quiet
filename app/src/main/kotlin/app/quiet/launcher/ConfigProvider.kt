@@ -9,6 +9,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import java.io.FileNotFoundException
+import java.io.InputStream
 import kotlin.concurrent.thread
 
 /**
@@ -35,9 +36,7 @@ class ConfigProvider : ContentProvider() {
         if ('w' !in mode) throw FileNotFoundException("write only")
         val app = context!!.applicationContext
         val (source, sink) = ParcelFileDescriptor.createPipe()
-        thread(name = "config") {
-            ParcelFileDescriptor.AutoCloseInputStream(source).bufferedReader().use { store(app, it.readText()) }
-        }
+        thread(name = "config") { receive(app, ParcelFileDescriptor.AutoCloseInputStream(source)) }
         return sink
     }
 
@@ -72,6 +71,10 @@ class ConfigProvider : ContentProvider() {
 
         /** A value you provided (e.g. `HA_URL`, `HA_TOKEN`), or null. */
         fun secret(context: Context, key: String): String? = prefs(context).getString(key, null)
+
+        /** Reads one push to its end (install.sh closes its end of the pipe), [store]s it and closes [input]. */
+        internal fun receive(context: Context, input: InputStream): Int =
+            input.bufferedReader().use { store(context, it.readText()) }
 
         /**
          * Replaces the whole config with these KEY=VALUE lines (what install.sh sent) and returns how many it kept;
