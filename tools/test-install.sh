@@ -70,6 +70,7 @@ case "$*" in
   'settings get secure enabled_input_methods') echo 'com.google.android.leanback.ime/.LeanbackImeService' ;;
   'settings get secure enabled_notification_listeners') cat "$F/listeners" 2>/dev/null || echo null ;;
   'cmd notification allow_listener '*) echo "$4" >>"$F/listeners" ;;
+  'pm grant app.quiet.launcher '*) [[ -f $F/installed ]] || { echo "Unknown package: $3"; exit 1; }; echo "$4" >>"$F/grants" ;;
   'dumpsys wifi') echo 'WifiConfigManager - Log Begin ----'; echo ' SSID: "Neighbour" scan result'
     echo 'WifiConfigManager - Configured networks Begin ----'
     if [[ -n ${NO_WIFI_OWNERS:-} ]]; then echo ' ID: 0 SSID: "Home"'
@@ -117,7 +118,7 @@ none() { local f; for f; do [ ! -e "$f" ] || return 1; done; }
 before() { awk -v a="$1" -v b="$2" 'index($0, a) && !x { x = NR } index($0, b) && !y { y = NR } END { exit !(x && x < y) }' "$FAKE/argv"; }
 QUIET=app.quiet.launcher/.MainActivity STOCK=com.google.android.tvlauncher/.MainActivity
 OFF=com.google.android.tvlauncher,com.google.android.tvrecommendations,com.google.android.play.games,android.autoinstalls.config.tpv.device
-WRITES='^-s [^ ]+ (install|uninstall|shell (pm (disable-user|enable)|settings (put|delete)|cmd (package set-home|notification|role)|input|am|content write))'
+WRITES='^-s [^ ]+ (install|uninstall|shell (pm (disable-user|enable|grant)|settings (put|delete)|cmd (package set-home|notification|role)|input|am|content write))'
 
 echo '# --dry-run changes nothing'
 fresh_tv; run --dry-run --apk "$T/quiet.apk"
@@ -126,6 +127,7 @@ check 'prints the install' out "would run: adb install -r $T/quiet.apk"
 check 'prints the home switch' out "would run: adb shell cmd package set-home-activity $QUIET"
 check 'prints the disables' out 'would run: adb shell pm disable-user --user 0 com.google.android.tvlauncher'
 check 'prints the grant' out 'would run: adb shell cmd notification allow_listener app.quiet.launcher/app.quiet.launcher.media.MediaListener'
+check 'prints the location grant' out 'would run: adb shell pm grant app.quiet.launcher android.permission.ACCESS_FINE_LOCATION'
 check 'sends no change to the TV' bash -c "! grep -qE '$WRITES' '$FAKE/argv'"
 check 'writes no state, sends no config' none "$STATE" "$FAKE/prefs"
 check 'never prints the token' bash -c "! grep -qF -- \"\$1\" '$T/out'" _ "$SECRET"
@@ -146,6 +148,7 @@ check 'records on the TV' is "$FAKE/global.quiet_disabled" "$OFF"
 check 'records the stock home' is "$FAKE/global.quiet_home" "$STOCK"
 check 'records locally' is "$STATE" "$(printf 'home=%s\ndisabled=%s' "$STOCK" "$OFF")"
 check 'grants media access' is "$FAKE/listeners" app.quiet.launcher/app.quiet.launcher.media.MediaListener
+check 'grants precise location (Wi-Fi name)' is "$FAKE/grants" android.permission.ACCESS_FINE_LOCATION
 check 'delivers the config' is "$FAKE/prefs" "$(printf 'HA_URL=http://192.168.1.2:8123\nHA_TOKEN=%s' "$SECRET")"
 check 'config and grants before Quiet first shows up' before 'content write' 'set-home-activity'
 check '...grants too' before 'allow_listener' 'set-home-activity'

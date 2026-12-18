@@ -21,6 +21,7 @@ CONF=$HOME/.config/quiet
 # >>> GRANTS: what features need, one `adb shell` command each. Run on every install (idempotent); failures warn.
 GRANTS=(
   "cmd notification allow_listener $LISTENER"    # media sessions: mini player, Now playing, play/pause key
+  "pm grant $PKG android.permission.ACCESS_FINE_LOCATION"   # Sound & picture › Wi-Fi: the network's name
   # "pm grant $PKG android.permission.EXAMPLE"   # runtime permissions other features add go here
 )
 

@@ -89,7 +89,7 @@ data class ToggleRow(
     val onToggle: () -> Unit,
 ) : DetailRow
 
-/** Watch from input: status on the right, "Ready" in accent with a dot (DESIGN §6.2 item 2). */
+/** Watch from input: status on the right, "Ready" in accent with a dot (DESIGN §6.2 item 2). [dim]: an empty port. */
 data class StatusRow(
     override val label: String,
     override val sub: String?,
@@ -158,9 +158,10 @@ class ControlsState(private val m: LauncherModel) {
     var rowIndex by mutableIntStateOf(0)
     /** Focused pill or media button inside a row. */
     var subIndex by mutableIntStateOf(0)
-    /** The value row whose picker is open, and the focused option. */
+    /** The value row whose picker is open, the focused option, and the first option on screen. */
     var picker by mutableStateOf<ValueRow?>(null)
     var pickerIndex by mutableIntStateOf(0)
+    var pickerTop by mutableIntStateOf(0)
     /** First detail row drawn: a long list (a whole house of lights) scrolls to keep the focused row in view. */
     var rowFirst by mutableIntStateOf(0)
     /** Key of the focused row: a refresh can add, drop or reorder rows, and focus stays on the same device. */
@@ -225,7 +226,8 @@ class ControlsState(private val m: LauncherModel) {
             }
             Dpad.Ok, Dpad.LongOk -> when (row) {
                 is ValueRow -> if (row.options != null) {
-                    picker = row; pickerIndex = row.selected.coerceAtLeast(0)
+                    picker = row; pickerIndex = row.selected.coerceIn(0, (row.options.size - 1).coerceAtLeast(0))
+                    pickerTop = (pickerIndex - PICKER_ROWS + 1).coerceAtLeast(0)
                 } else row.onOk?.invoke()
                 is ToggleRow -> row.onToggle()
                 is StatusRow -> row.onOk()
@@ -257,11 +259,18 @@ class ControlsState(private val m: LauncherModel) {
         val n = p.options!!.size
         when (d) {
             Dpad.Up -> pickerIndex = (pickerIndex - 1).coerceAtLeast(0)
-            Dpad.Down -> pickerIndex = (pickerIndex + 1).coerceAtMost(n - 1)
-            Dpad.Ok -> { p.onPick(pickerIndex); picker = null }
+            Dpad.Down -> pickerIndex = (pickerIndex + 1).coerceIn(0, (n - 1).coerceAtLeast(0))
+            Dpad.Ok -> { if (n > 0) p.onPick(pickerIndex); picker = null }
             Dpad.Back, Dpad.Left -> picker = null
             else -> Unit
         }
+        // Long pickers (a TV's picture styles) show PICKER_ROWS options at a time and follow the focus.
+        pickerTop = pickerTop.coerceIn((pickerIndex - PICKER_ROWS + 1).coerceAtLeast(0), pickerIndex)
+    }
+
+    companion object {
+        /** As many picker options as fit between the detail title and the footer. */
+        const val PICKER_ROWS = 6
     }
 
     private fun selectCat(i: Int, cats: List<Category>) {
@@ -280,6 +289,9 @@ fun ControlsScreen(m: LauncherModel) {
     m.nowPlaying.collectAsStateWithLifecycle().value
     m.mediaAccess.collectAsStateWithLifecycle().value
     m.controlsVersion.collectAsStateWithLifecycle().value
+    m.tv.collectAsStateWithLifecycle().value
+    m.inputs.collectAsStateWithLifecycle().value
+    m.wifi.collectAsStateWithLifecycle().value
     m.livingRoom.collectAsStateWithLifecycle().value
     val s = m.controls
     val cats = s.categories()
@@ -353,10 +365,13 @@ private fun DetailPanel(cat: Category, s: ControlsState, inDetail: Boolean) {
         Spacer(Modifier.height(28.dp))
         if (p == null) cat.header?.invoke()
         if (p != null) {
-            p.options!!.forEachIndexed { i, opt ->
+            val options = p.options!!
+            val top = s.pickerTop.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+            for (i in top until minOf(options.size, top + ControlsState.PICKER_ROWS)) {
                 val focused = i == s.pickerIndex
-                RowFrame(focused, last = i == p.options.size - 1, height = 100) { fg, _ ->
-                    QText(opt, Type.rowLabel, fg, Modifier.weight(1f))
+                // The hairline under the last option on screen stays when more follow.
+                RowFrame(focused, last = i == options.size - 1, height = 100) { fg, _ ->
+                    QText(options[i], Type.rowLabel, fg, Modifier.weight(1f))
                     if (i == p.selected) Image(Icons.Outlined.Check, null, Modifier.size(28.dp), colorFilter = ColorFilter.tint(fg))
                 }
             }
@@ -456,7 +471,7 @@ private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: 
     RowFrame(rowSlab, last, height = rowHeight(row), top = if (row is PillsRow) 32 else 0) { fg, fg2 ->
         if (row !is MediaButtonsRow && row !is PillsRow) {
             Column(if (row is SliderRow) Modifier.width(240.dp) else Modifier.weight(1f)) {
-                QText(row.label, Type.rowLabel, fg)
+                QText(row.label, Type.rowLabel, if (row is StatusRow && row.dim && !rowSlab) fg2 else fg)
                 row.sub?.let { QText(it, Type.rowSub, fg2) }
             }
         }

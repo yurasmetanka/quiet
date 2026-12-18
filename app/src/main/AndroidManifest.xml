@@ -9,6 +9,11 @@
     <!-- Weather and the Automatic theme use the TV's last known location only if this is already granted
          (e.g. `pm grant`); the app never asks. Otherwise: Warsaw. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Sound & picture › Wi-Fi: Android only names the network to apps with precise location, granted by
+         install.sh (`pm grant`); without it the row says "Connected". -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- See every launchable app (a launcher's whole job). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />

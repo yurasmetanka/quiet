@@ -1,5 +1,10 @@
 package app.quiet.launcher
 
+import android.app.Application
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import android.media.tv.TvContract
 import android.view.KeyEvent
 import android.os.Looper
 import android.os.SystemClock
@@ -7,6 +12,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.controls.LIVING_ROOM
 import app.quiet.launcher.data.HaApi
 import app.quiet.launcher.data.LivingRoom
+import app.quiet.launcher.data.TvChoice
+import app.quiet.launcher.data.TvSetting
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.DpadReader
 import app.quiet.launcher.ui.HomeRow
@@ -92,6 +99,101 @@ class NavigationTest {
         m.dispatch(Dpad.Right); assertTrue(m.controls.inDetail)
         m.dispatch(Dpad.Left); assertTrue(!m.controls.inDetail)
         m.dispatch(Dpad.Back); assertEquals(Screen.Home, m.screen.value)
+    }
+
+    private fun into(category: String) {
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { it.id == category }
+        m.dispatch(Dpad.Right)
+    }
+
+    @Test fun soundAndPictureRows() {
+        val rows = { m.controls.categories().first { it.id == "sound" }.rows.map { it.label } }
+        assertEquals(listOf("Sound output", "Picture mode", "Ambilight", "Sleep timer", "Wi-Fi", "Turn screen off"), rows())
+        // Without the TV's API: Sound output and Picture mode open the TV's settings; Ambilight and Sleep timer hide.
+        m.tv.value = emptyMap()
+        assertEquals(listOf("Sound output", "Picture mode", "Wi-Fi", "Turn screen off"), rows())
+    }
+
+    @Test fun longPickerFollowsFocusAndPicks() {
+        into("sound")
+        m.dispatch(Dpad.Down) // Picture mode
+        m.dispatch(Dpad.Ok)
+        val c = m.controls
+        assertEquals("Picture mode", c.picker?.label)
+        assertEquals(6, c.pickerIndex) // the current style, Filmmaker
+        assertEquals(1, c.pickerTop) // six options on screen, the current one at the bottom
+        repeat(4) { m.dispatch(Dpad.Down) }
+        assertEquals(10, c.pickerIndex)
+        assertEquals(5, c.pickerTop)
+        m.dispatch(Dpad.Down)
+        assertEquals(10, c.pickerIndex) // the last option stays
+        repeat(6) { m.dispatch(Dpad.Up) }
+        assertEquals(4, c.pickerIndex)
+        assertEquals(4, c.pickerTop)
+        m.dispatch(Dpad.Ok)
+        assertNull(c.picker)
+        assertTrue(c.inDetail)
+        assertEquals(1, c.rowIndex)
+        assertEquals(TvChoice("Standard", Fixtures.tv.getValue(TvSetting.PictureMode).options, 4), m.tv.value[TvSetting.PictureMode])
+    }
+
+    @Test fun backLeavesAPickerWithoutPicking() {
+        into("sound")
+        m.dispatch(Dpad.Down); m.dispatch(Dpad.Down) // Ambilight
+        m.dispatch(Dpad.Ok)
+        assertEquals("Ambilight", m.controls.picker?.label)
+        m.dispatch(Dpad.Up)
+        m.dispatch(Dpad.Back)
+        assertNull(m.controls.picker)
+        assertEquals(Fixtures.tv[TvSetting.Ambilight], m.tv.value[TvSetting.Ambilight])
+    }
+
+    @Test fun aPickerPicksWhatItShows() {
+        into("sound")
+        m.dispatch(Dpad.Down) // Picture mode
+        m.dispatch(Dpad.Ok)
+        val shown = m.controls.picker!!.options!![m.controls.pickerIndex]
+        // The TV's list changes while the picker is open (HDR content starts): the first option goes.
+        val c = m.tv.value.getValue(TvSetting.PictureMode)
+        m.tv.value = m.tv.value + (TvSetting.PictureMode to c.copy(options = c.options.drop(1), selected = c.selected - 1))
+        m.dispatch(Dpad.Ok)
+        assertEquals(shown, m.tv.value.getValue(TvSetting.PictureMode).value)
+        assertEquals(c.selected - 1, m.tv.value.getValue(TvSetting.PictureMode).selected)
+    }
+
+    @Test fun homeOrLeavingClosesAnOpenPicker() {
+        into("sound")
+        m.dispatch(Dpad.Down) // Picture mode
+        m.dispatch(Dpad.Ok)
+        assertEquals("Picture mode", m.controls.picker?.label)
+        m.stop() // another app comes to the front; the TV's lists are read again on the way back
+        assertNull(m.controls.picker)
+        m.dispatch(Dpad.Ok)
+        assertEquals("Picture mode", m.controls.picker?.label)
+        m.goHome()
+        assertNull(m.controls.picker)
+        assertEquals(Fixtures.tv[TvSetting.PictureMode], m.tv.value[TvSetting.PictureMode])
+    }
+
+    @Test fun okOnAnInputSwitchesTheTvToIt() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val view = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput("hdmi2"))
+        val tvApp = ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = "org.droidtv.playtv"; name = "PlayTvActivity" } }
+        shadowOf(app.packageManager).addResolveInfoForIntent(view, tvApp)
+        into("inputs")
+        m.dispatch(Dpad.Down) // Desk PC, HDMI 2
+        m.dispatch(Dpad.Ok)
+        shadowOf(Looper.getMainLooper()).idle()
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals("content://android.media.tv/passthrough/hdmi2", started.dataString)
+    }
+
+    @Test fun watchFromHidesWithoutInputs() {
+        assertTrue(m.controls.categories().any { it.id == "inputs" })
+        m.inputs.value = emptyList()
+        assertTrue(m.controls.categories().none { it.id == "inputs" })
     }
 
     private fun openNowPlaying() {

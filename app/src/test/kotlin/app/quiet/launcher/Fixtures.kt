@@ -4,9 +4,14 @@ import android.content.ComponentName
 import app.quiet.launcher.data.AppEntry
 import app.quiet.launcher.data.ContinueItem
 import app.quiet.launcher.data.HaEntity
+import app.quiet.launcher.data.InputStatus
 import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.NowPlaying
 import app.quiet.launcher.data.Room
+import app.quiet.launcher.data.TvChoice
+import app.quiet.launcher.data.TvInput
+import app.quiet.launcher.data.TvOption
+import app.quiet.launcher.data.TvSetting
 import app.quiet.launcher.data.Weather
 
 /** The placeholder content of the design mocks (docs/design/screens). */
@@ -28,6 +33,23 @@ object Fixtures {
     )
     val playing = NowPlaying("Spotify", "Ashen Light", "Vesper Hall", true, 108_000, 252_000)
 
+    private fun options(vararg labels: String) = labels.map { TvOption(it, emptyList()) }
+    val tv = mapOf(
+        TvSetting.SoundOutput to TvChoice("Soundbar", options("TV speakers", "Soundbar", "Headphones"), 1),
+        TvSetting.PictureMode to TvChoice(
+            "Filmmaker",
+            options("AI", "Personal", "Vivid", "Natural", "Standard", "Movie", "Filmmaker", "Game", "Monitor", "ISF day", "ISF night"),
+            6,
+        ),
+        TvSetting.Ambilight to TvChoice("Follow video", options("Off", "Follow video", "Follow audio", "Lounge light"), 1),
+        TvSetting.SleepTimer to TvChoice("Off", options("Off", "15 min", "30 min", "60 min", "90 min"), 0),
+    )
+    val inputs = listOf(
+        TvInput("hdmi1", "PlayStation 5", "HDMI 1", InputStatus.Ready),
+        TvInput("hdmi2", "Desk PC", "HDMI 2", InputStatus.NoSignal),
+        TvInput("hdmi3", "HDMI 3", "HDMI 3", InputStatus.Empty),
+    )
+
     /** The mock's Living room: a dimmable light at 40%, an on/off lamp, a heater at 21°, three scenes. */
     val room = Room(
         listOf(
@@ -47,6 +69,9 @@ object Fixtures {
         m.weather.value = weather
         m.continueWatching.value = cont
         m.nowPlaying.value = playing
+        m.tv.value = tv
+        m.inputs.value = inputs
+        m.wifi.value = "Home_5G"
         m.livingRoom.value = LivingRoom.Ready(room)
     }
 }

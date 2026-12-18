@@ -59,6 +59,18 @@ class ScreenshotTest {
     @Test fun darkControlsSound() = shoot("dark-controls-sound-picture", ThemeMode.Dark) {
         it.dispatch(Dpad.Up); it.controls.catIndex = 0; it.dispatch(Dpad.Right)
     }
+    @Test fun lightControlsSound() = shoot("light-controls-sound-picture", ThemeMode.Light) { controls(it, "sound") }
+    @Test fun darkControlsWatchFrom() = shoot("dark-controls-watch-from", ThemeMode.Dark) { controls(it, "inputs") }
+    @Test fun lightControlsWatchFrom() = shoot("light-controls-watch-from", ThemeMode.Light) { controls(it, "inputs") }
+    /** Not drawn in the design (§6.2.1): the Picture mode picker, scrolled to keep the current style in view. */
+    @Test fun darkPicturePicker() = shoot("dark-controls-picture-picker", ThemeMode.Dark) {
+        controls(it, "sound"); it.dispatch(Dpad.Right); it.dispatch(Dpad.Down); it.dispatch(Dpad.Ok)
+    }
+
+    private fun controls(m: LauncherModel, category: String) {
+        m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { c -> c.id == category }
+    }
 
     // Living room as in the mocks (category focused), then focus inside: the slider and a scene (not drawn in the mocks).
     @Test fun darkControlsLivingRoom() {

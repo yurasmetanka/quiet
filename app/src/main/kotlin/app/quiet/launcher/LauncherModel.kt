@@ -9,13 +9,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.data.AppsRepository
 import app.quiet.launcher.data.ContinueItem
 import app.quiet.launcher.data.HomeAssistant
+import app.quiet.launcher.data.InputsRepository
+import app.quiet.launcher.data.JointSpace
 import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.NowPlaying
 import app.quiet.launcher.data.Weather
 import app.quiet.launcher.data.Prefs
 import app.quiet.launcher.data.ThemeMode
+import app.quiet.launcher.data.TvInput
+import app.quiet.launcher.data.TvOption
+import app.quiet.launcher.data.TvSetting
+import app.quiet.launcher.data.TvSettings
+import app.quiet.launcher.data.TvSettingsRepository
 import app.quiet.launcher.data.WeatherRepository
 import app.quiet.launcher.data.isDaytime
+import app.quiet.launcher.data.networkName
 import app.quiet.launcher.media.Media
 import app.quiet.launcher.ui.AppsState
 import app.quiet.launcher.ui.ControlsState
@@ -28,6 +36,7 @@ import app.quiet.launcher.ui.QuietColors
 import app.quiet.launcher.ui.animateColors
 import app.quiet.launcher.ui.rememberNow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +56,9 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val prefs = Prefs(context)
     val apps = AppsRepository(context)
     private val forecast = WeatherRepository(context)
+    private val jointSpace = JointSpace(context)
+    private val tvSettings = TvSettingsRepository(jointSpace)
+    private val tvInputs = InputsRepository(context, jointSpace)
 
     /** Where the weather and the sun are for: the TV's last known location, else Warsaw. */
     val place get() = forecast.place
@@ -64,6 +76,12 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val nowPlaying = MutableStateFlow<NowPlaying?>(null)
     /** False when Quiet may not read media sessions (install.sh grants it): Now playing then says so. */
     val mediaAccess = MutableStateFlow(true)
+    /** Sound & picture from the TV's own API; a missing setting opens the TV's settings page or hides. */
+    val tv = MutableStateFlow<TvSettings>(emptyMap())
+    /** Watch from; empty hides it. */
+    val inputs = MutableStateFlow<List<TvInput>>(emptyList())
+    /** The Wi-Fi row's value. */
+    val wifi = MutableStateFlow("")
     val livingRoom = MutableStateFlow<LivingRoom>(LivingRoom.Loading)
 
     /** Controls › Living room's backend. Polled only while [livingRoomShown] and the launcher is in front. */
@@ -97,14 +115,20 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     private var whileInFront: Job? = null
     private var polling: Job? = null
 
-    /** The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media. */
+    /**
+     * The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media and the TV's
+     * inputs, read the TV's settings once (they only change in the TV's own menus, which come to the front over us).
+     */
     fun start() {
         apps.start()
         media.start()
+        tvInputs.start(inputs)
+        wifi.value = networkName(context)
         whileStarted?.cancel()
         whileStarted = scope.launch {
             launch { forecast.keepFresh(weather) }
             launch { shiftPixels { pixelShift.value = it } }
+            launch { tvSettings.refresh(tv) }
         }
     }
 
@@ -113,6 +137,25 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         whileStarted = null
         media.stop()
         apps.stop()
+        tvInputs.stop()
+        controls.picker = null // its options may be stale by the time the launcher is back
+    }
+
+    /**
+     * Picks [option] of a TV setting (the one the picker showed, even if the TV's list changed since): shown at once,
+     * sent to the TV; read back from the TV if it didn't take it.
+     */
+    fun pickTv(setting: TvSetting, option: TvOption) {
+        tv.value[setting]?.let { c ->
+            tv.value = tv.value + (setting to c.copy(value = option.label, selected = c.options.indexOfFirst { it.label == option.label }))
+        }
+        // Undispatched: apply counts the write before any refresh under way can show what it read before it.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { if (!tvSettings.apply(option)) tvSettings.refresh(tv) }
+    }
+
+    /** OK on a Watch from row (DESIGN §6.2 item 2). */
+    fun switchInput(input: TvInput) {
+        scope.launch { tvInputs.switchTo(input) }
     }
 
     /**
@@ -152,6 +195,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         dim.value = 0f
         idle.touch() // the Home key never reaches onKey
         home.focusFirstFavourite()
+        controls.picker = null
         _screen.value = Screen.Home
     }
 
