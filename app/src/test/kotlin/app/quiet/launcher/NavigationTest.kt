@@ -1,6 +1,7 @@
 package app.quiet.launcher
 
 import android.view.KeyEvent
+import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.ui.Dpad
@@ -8,12 +9,15 @@ import app.quiet.launcher.ui.DpadReader
 import app.quiet.launcher.ui.HomeRow
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.time.Duration
 
 /** D-pad map of DESIGN §3.1. */
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +92,88 @@ class NavigationTest {
         m.onKey(KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP, 0))
         assertEquals(0f, m.dim.value)
         assertEquals(Screen.Home, m.screen.value)
+    }
+
+    private fun press(code: Int) {
+        val t = SystemClock.uptimeMillis()
+        m.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        m.onKey(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
+    }
+
+    private fun idleFor(d: Duration) = shadowOf(Looper.getMainLooper()).idleFor(d)
+
+    @Test fun anyKeyWakesFromScreenOffWithoutActing() {
+        m.screenOff.value = true
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFalse(m.screenOff.value)
+        assertEquals(Screen.Home, m.screen.value)
+        assertEquals(HomeRow.Favourites, m.home.row)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(HomeRow.Continue, m.home.row)
+    }
+
+    @Test fun dimsWhenIdleOnlyWhileInFront() {
+        m.resume()
+        idleFor(Duration.ofSeconds(119))
+        assertEquals(0f, m.dim.value)
+        idleFor(Duration.ofSeconds(2))
+        assertEquals(DIM_LEVEL, m.dim.value)
+        // The waking key doesn't act (DESIGN §9.2).
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(0f, m.dim.value)
+        assertEquals(Screen.Home, m.screen.value)
+        // Another app in front: never dims behind it.
+        m.pause()
+        idleFor(Duration.ofMinutes(10))
+        assertEquals(0f, m.dim.value)
+    }
+
+    @Test fun homeKeyRestartsTheIdleTimer() {
+        m.resume()
+        idleFor(Duration.ofSeconds(100))
+        m.goHome() // Home arrives as a new intent, not through onKey
+        idleFor(Duration.ofSeconds(100))
+        assertEquals(0f, m.dim.value)
+        idleFor(Duration.ofSeconds(21))
+        assertEquals(DIM_LEVEL, m.dim.value)
+        // Woken by Home: dims again after another 2 idle minutes.
+        m.goHome()
+        assertEquals(0f, m.dim.value)
+        idleFor(Duration.ofSeconds(119))
+        assertEquals(0f, m.dim.value)
+        idleFor(Duration.ofSeconds(2))
+        assertEquals(DIM_LEVEL, m.dim.value)
+        m.pause()
+    }
+
+    @Test fun systemMenuOverTheLauncherStopsDimming() {
+        m.resume()
+        m.focusChanged(false)
+        idleFor(Duration.ofMinutes(10))
+        assertEquals(0f, m.dim.value)
+        m.focusChanged(true)
+        idleFor(Duration.ofSeconds(119))
+        assertEquals(0f, m.dim.value)
+        idleFor(Duration.ofSeconds(2))
+        assertEquals(DIM_LEVEL, m.dim.value)
+        m.pause()
+    }
+
+    @Test fun comesBackToTheFrontAwake() {
+        m.screenOff.value = true
+        m.dim.value = DIM_LEVEL
+        m.resume()
+        assertFalse(m.screenOff.value)
+        assertEquals(0f, m.dim.value)
+        m.pause()
+    }
+
+    @Test fun dimOffSettingNeverDims() {
+        m.prefs.update { it.copy(dimAfterMinutes = 0) }
+        m.resume()
+        idleFor(Duration.ofMinutes(30))
+        assertEquals(0f, m.dim.value)
+        m.pause()
     }
 
     @Test fun longOkFiresOnceAndSwallowsRelease() {

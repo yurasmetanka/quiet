@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.LauncherModel
 import app.quiet.launcher.Screen
 import app.quiet.launcher.data.AppEntry
+import app.quiet.launcher.data.degrees
+import app.quiet.launcher.data.isFresh
 import kotlinx.coroutines.delay
 import java.util.Date
 import java.util.Locale
@@ -158,13 +160,13 @@ fun HomeScreen(m: LauncherModel) {
             // digits sit where the mock has them.
             QText(formatTime(ctx, now), Type.clock, c.textPrimary, Modifier.trimVertical(45.dp))
             val w = weather
-            if (w != null && System.currentTimeMillis() - w.fetchedAtMillis < 3 * 3600_000L) {
+            if (w != null && w.isFresh(now)) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.padding(start = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    QText("${w.temperatureC}°", Type.weather.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(400)), c.textPrimary)
-                    listOf(w.condition, "·", w.city, "·", "${w.tonightLowC}° tonight").forEach {
-                        QText(it, Type.weather, c.textSecondary)
-                    }
+                    QText(degrees(w.temperatureC), Type.weather.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(400)), c.textPrimary)
+                    listOf(w.condition, w.city, "${degrees(w.tonightLowC)} tonight").filter { it.isNotBlank() }
+                        .flatMapIndexed { i, part -> if (i == 0) listOf(part) else listOf("·", part) }
+                        .forEach { QText(it, Type.weather, c.textSecondary) }
                 }
             }
         }

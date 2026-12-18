@@ -22,6 +22,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); model.start() }
     override fun onStop() { model.stop(); super.onStop() }
+    override fun onResume() { super.onResume(); model.resume() }
+    override fun onPause() { model.pause(); super.onPause() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); model.focusChanged(hasFocus) }
 
     /** Home pressed while we're already in front: go to Home, focus the first favourite. */
     override fun onNewIntent(intent: Intent) {

@@ -1,6 +1,10 @@
 package app.quiet.launcher.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -74,6 +78,27 @@ val LightColors = QuietColors(
 
 val LocalColors = staticCompositionLocalOf { DarkColors }
 
+/** [target], with every colour crossfading over [Motion.THEME_MS] when the theme changes (DESIGN §9.7). */
+@Composable
+fun animateColors(target: QuietColors): QuietColors = target.copy(
+    background = target.background.crossfade(),
+    textPrimary = target.textPrimary.crossfade(),
+    textStrong = target.textStrong.crossfade(),
+    textSecondary = target.textSecondary.crossfade(),
+    hairline = target.hairline.crossfade(),
+    border = target.border.crossfade(),
+    selectedBg = target.selectedBg.crossfade(),
+    focusBg = target.focusBg.crossfade(),
+    focusText = target.focusText.crossfade(),
+    focusTextSecondary = target.focusTextSecondary.crossfade(),
+    focusRing = target.focusRing.crossfade(),
+    accent = target.accent.crossfade(),
+)
+
+@Composable
+private fun Color.crossfade(): Color =
+    animateColorAsState(this, tween(Motion.THEME_MS, easing = LinearEasing), label = "theme").value
+
 /** Manrope variable font (OFL), one Font entry per weight the design uses. */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 val Manrope = FontFamily(
@@ -138,6 +163,8 @@ object Motion {
     const val FOCUS_MS = 140
     const val THEME_MS = 1000
     const val DIM_MS = 2000
+    /** Pixel shift: slow enough to go unnoticed (DESIGN §9.5). */
+    const val SHIFT_MS = 2000
 }
 
 /** Layout constants (tokens.json -> space), in design px == dp. */

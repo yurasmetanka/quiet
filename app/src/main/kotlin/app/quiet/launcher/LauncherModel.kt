@@ -12,6 +12,8 @@ import app.quiet.launcher.data.NowPlaying
 import app.quiet.launcher.data.Weather
 import app.quiet.launcher.data.Prefs
 import app.quiet.launcher.data.ThemeMode
+import app.quiet.launcher.data.WeatherRepository
+import app.quiet.launcher.data.isDaytime
 import app.quiet.launcher.ui.AppsState
 import app.quiet.launcher.ui.ControlsState
 import app.quiet.launcher.ui.DarkColors
@@ -20,11 +22,15 @@ import app.quiet.launcher.ui.DpadReader
 import app.quiet.launcher.ui.HomeState
 import app.quiet.launcher.ui.LightColors
 import app.quiet.launcher.ui.QuietColors
+import app.quiet.launcher.ui.animateColors
+import app.quiet.launcher.ui.rememberNow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Calendar
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** The three screens, top to bottom (DESIGN §3). */
 enum class Screen { Controls, Home, Apps }
@@ -37,6 +43,10 @@ enum class Screen { Controls, Home, Apps }
 class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val prefs = Prefs(context)
     val apps = AppsRepository(context)
+    private val forecast = WeatherRepository(context)
+
+    /** Where the weather and the sun are for: the TV's last known location, else Warsaw. */
+    val place get() = forecast.place
 
     private val _screen = MutableStateFlow(Screen.Home)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -69,9 +79,47 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val screenOff = MutableStateFlow(false)
 
     private val reader = DpadReader()
+    private val idle = IdleDimmer()
+    private var whileStarted: Job? = null
+    private var whileInFront: Job? = null
 
-    fun start() = apps.start()
-    fun stop() = apps.stop()
+    /** The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels. */
+    fun start() {
+        apps.start()
+        whileStarted?.cancel()
+        whileStarted = scope.launch {
+            launch { forecast.keepFresh(weather) }
+            launch { shiftPixels { pixelShift.value = it } }
+        }
+    }
+
+    fun stop() {
+        whileStarted?.cancel()
+        whileStarted = null
+        apps.stop()
+    }
+
+    /** The launcher is in front (activity onResume): it comes back awake, and dims after the idle time (DESIGN §9.2). */
+    fun resume() {
+        screenOff.value = false
+        dim.value = 0f
+        startIdleTimer()
+    }
+
+    /** Another app, the system screensaver or a system menu is in front: nothing dims behind it. */
+    fun pause() {
+        whileInFront?.cancel()
+        whileInFront = null
+    }
+
+    /** Window focus: a system menu shown over the launcher takes it without pausing the activity. */
+    fun focusChanged(focused: Boolean) = if (focused) startIdleTimer() else pause()
+
+    private fun startIdleTimer() {
+        idle.touch()
+        whileInFront?.cancel()
+        whileInFront = scope.launch { idle.run(prefs.settings.map { it.dimAfterMinutes }, dim) }
+    }
 
     fun go(s: Screen) { _screen.value = s }
 
@@ -79,6 +127,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     fun goHome() {
         screenOff.value = false
         dim.value = 0f
+        idle.touch() // the Home key never reaches onKey
         home.focusFirstFavourite()
         _screen.value = Screen.Home
     }
@@ -86,6 +135,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     /** Called for every key the activity sees. Returns true when consumed. */
     fun onKey(e: KeyEvent): Boolean {
         val asleep = screenOff.value || dim.value > 0f
+        idle.touch()
         onUserActivity()
         // The first key after dimming or screen-off only wakes the screen (DESIGN §9.2).
         if (asleep) {
@@ -109,21 +159,25 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         return true
     }
 
-    /** Hook for the idle timer (dim when idle). */
+    /** Called on every key, for features that care about activity (dim when idle is wired in directly). */
     var onUserActivity: () -> Unit = {}
 
-    /** Current colours. Automatic: dark from sunset to sunrise (approximated until the sun calculation lands). */
+    /**
+     * Current colours. Automatic: light from sunrise to sunset where the TV is, checked every minute (DESIGN §9.7).
+     * Any change crossfades over 1 s.
+     */
     @Composable
     fun colors(): QuietColors {
         val s by prefs.settings.collectAsStateWithLifecycle()
-        return when (s.theme) {
+        val target = when (s.theme) {
             ThemeMode.Dark -> DarkColors
             ThemeMode.Light -> LightColors
             ThemeMode.Automatic -> {
-                val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                if (h in 7 until 17) LightColors else DarkColors
+                val p by place.collectAsStateWithLifecycle()
+                if (isDaytime(rememberNow(), p.lat, p.lon)) LightColors else DarkColors
             }
         }
+        return animateColors(target)
     }
 
     /** Routes an action to the screen-level handler; used by tests. */

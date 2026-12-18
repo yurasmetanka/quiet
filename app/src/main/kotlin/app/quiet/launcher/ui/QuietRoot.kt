@@ -1,6 +1,8 @@
 package app.quiet.launcher.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Ease
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -10,7 +12,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -62,8 +65,12 @@ fun QuietRoot(model: LauncherModel) {
                 .focusable()
         ) {
             QuietCanvas {
+                // Pixel shift (DESIGN §9.5), in design px, moved slowly so it isn't noticed.
                 val shift by model.pixelShift.collectAsStateWithLifecycle()
-                Box(Modifier.fillMaxSize().offset { shift }) {
+                val moved by animateOffsetAsState(
+                    Offset(shift.x.toFloat(), shift.y.toFloat()), tween(Motion.SHIFT_MS, easing = Ease), label = "shift",
+                )
+                Box(Modifier.fillMaxSize().graphicsLayer { translationX = moved.x.dp.toPx(); translationY = moved.y.dp.toPx() }) {
                     AnimatedContent(
                         targetState = screen,
                         transitionSpec = {
