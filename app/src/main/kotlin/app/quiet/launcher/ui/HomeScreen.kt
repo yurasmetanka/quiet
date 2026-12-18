@@ -1,10 +1,12 @@
 package app.quiet.launcher.ui
 
+import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,23 +28,28 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.LauncherModel
 import app.quiet.launcher.Screen
 import app.quiet.launcher.data.AppEntry
+import app.quiet.launcher.data.ContinueItem
 import app.quiet.launcher.data.degrees
 import app.quiet.launcher.data.isFresh
 import kotlinx.coroutines.delay
@@ -55,6 +63,8 @@ class HomeState(private val m: LauncherModel) {
     var row by mutableStateOf(HomeRow.Favourites)
     var favIndex by mutableIntStateOf(0)
     var contIndex by mutableIntStateOf(0)
+    /** The focused Continue item (app, title): focus follows it when the list re-sorts, newest first. */
+    private var contKey: Pair<String, String>? = null
     /** Index being moved in move mode, or -1. */
     var moving by mutableIntStateOf(-1)
 
@@ -68,6 +78,13 @@ class HomeState(private val m: LauncherModel) {
     }
 
     fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; moving = -1 }
+
+    /** Where the focused Continue item is now; if it's gone, [contIndex] within the list as it is now. */
+    fun focusedContIndex(): Int {
+        val cont = m.continueWatching.value
+        val same = cont.indexOfFirst { (it.packageName to it.title) == contKey }
+        return if (same >= 0) same else contIndex.coerceIn(0, (cont.size - 1).coerceAtLeast(0))
+    }
 
     /** [row], or where focus falls back to once that row is gone (playback stopped, Continue emptied). */
     fun focusedRow(): HomeRow {
@@ -85,6 +102,7 @@ class HomeState(private val m: LauncherModel) {
         val mini = m.nowPlaying.value != null
         if (moving >= 0) { moveKey(d, favs); return }
         row = focusedRow()
+        contIndex = focusedContIndex()
         when (row) {
             HomeRow.Favourites -> when (d) {
                 Dpad.Left -> favIndex = (favIndex - 1).coerceAtLeast(0)
@@ -103,10 +121,7 @@ class HomeState(private val m: LauncherModel) {
                 Dpad.Right -> if (contIndex < cont.size - 1) contIndex++ else if (mini) row = HomeRow.Mini
                 Dpad.Up -> row = HomeRow.Favourites
                 Dpad.Down -> m.go(Screen.Apps)
-                Dpad.Ok -> cont.getOrNull(contIndex)?.let { item ->
-                    val i = item.intent ?: m.apps.launchIntent(item.packageName)
-                    if (i != null) runCatching { m.context.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }
+                Dpad.Ok -> cont.getOrNull(contIndex)?.let(::resume)
                 else -> Unit
             }
             HomeRow.Mini -> when (d) {
@@ -116,6 +131,14 @@ class HomeState(private val m: LauncherModel) {
                 Dpad.Down -> m.go(Screen.Apps)
                 else -> Unit
             }
+        }
+        contKey = cont.getOrNull(contIndex)?.let { it.packageName to it.title }
+    }
+
+    /** Resume the item in its app; if the app no longer takes the item's intent, just open the app. */
+    private fun resume(item: ContinueItem) {
+        for (i in listOfNotNull(item.intent, m.apps.launchIntent(item.packageName))) {
+            if (runCatching { m.context.startActivity(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
         }
     }
 
@@ -152,8 +175,9 @@ fun HomeScreen(m: LauncherModel) {
     @Suppress("UNUSED_EXPRESSION") apps; settings // recompose when either changes
     val favs = s.favourites()
     val row = s.focusedRow()
+    val ci = s.focusedContIndex()
     // Focus that fell back stays there, even if the mini player comes back.
-    SideEffect { s.row = row }
+    SideEffect { s.row = row; s.contIndex = ci }
     val now = rememberNow()
     val ctx = LocalContext.current
 
@@ -197,23 +221,24 @@ fun HomeScreen(m: LauncherModel) {
             }
         }
 
-        // Continue watching (hidden when empty)
+        // Continue watching (hidden when empty); scrolls sideways when it doesn't fit (DESIGN §10).
         if (cont.isNotEmpty()) {
-            SectionLabel("Continue watching", Modifier.offset(x = Space.SAFE_X.dp, y = 762.dp))
-            Row(
-                Modifier.offset(x = Space.SAFE_X.dp, y = (762 + 24 + 22).dp),
-                horizontalArrangement = Arrangement.spacedBy(72.dp),
-            ) {
-                cont.forEachIndexed { i, item ->
-                    val focused = row == HomeRow.Continue && s.contIndex == i
-                    Column(Modifier.widthIn(max = 420.dp)) {
-                        QText(item.title, Type.continueTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(if (focused) 500 else 400)), if (focused) c.textStrong else c.textPrimary)
-                        FocusUnderline(44.dp, 3.dp, focused, Modifier.padding(top = 4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProgressRing(item.progress)
-                            Spacer(Modifier.width(10.dp))
-                            QText(item.meta, Type.meta, c.textSecondary)
-                        }
+            val scroll = rememberScrollState()
+            val itemX = remember { mutableStateMapOf<Int, Pair<Int, Int>>() } // index -> (x, width) in px
+            KeepInView(scroll, itemX[ci])
+            Column(Modifier.offset(y = 762.dp)) {
+                SectionLabel("Continue watching", Modifier.padding(start = Space.SAFE_X.dp))
+                Spacer(Modifier.height(22.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.SAFE_X.dp),
+                    horizontalArrangement = Arrangement.spacedBy(72.dp),
+                ) {
+                    cont.forEachIndexed { i, item ->
+                        ContinueEntry(
+                            item,
+                            focused = row == HomeRow.Continue && ci == i,
+                            Modifier.onGloballyPositioned { itemX[i] = it.positionInParent().x.toInt() to it.size.width },
+                        )
                     }
                 }
             }
@@ -250,6 +275,26 @@ private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modi
         )
         // In move mode the underline stays; the item simply follows the D-pad (DESIGN §3.1).
         FocusUnderline(56.dp, 4.dp, focused || moving)
+    }
+}
+
+/** Title, then 8 px below it the progress ring and meta (DESIGN §6.1); focus as on the Apps grid (§5.4). */
+@Composable
+private fun ContinueEntry(item: ContinueItem, focused: Boolean, modifier: Modifier) {
+    val c = LocalColors.current
+    val color by animateColorAsState(if (focused) c.textStrong else c.textPrimary, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "color")
+    Column(modifier.widthIn(max = 420.dp)) {
+        Box {
+            QText(item.title, Type.continueTitle.copy(fontWeight = FontWeight(if (focused) 500 else 400)), color)
+            // In the gap under the title, so focus never moves the meta row.
+            FocusUnderline(44.dp, 3.dp, focused, Modifier.align(Alignment.BottomStart).offset(y = 5.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProgressRing(item.progress)
+            Spacer(Modifier.width(10.dp))
+            QText(item.meta, Type.meta, c.textSecondary)
+        }
     }
 }
 

@@ -21,7 +21,9 @@ import app.quiet.launcher.data.TvOption
 import app.quiet.launcher.data.TvSetting
 import app.quiet.launcher.data.TvSettings
 import app.quiet.launcher.data.TvSettingsRepository
+import app.quiet.launcher.data.WatchNext
 import app.quiet.launcher.data.WeatherRepository
+import app.quiet.launcher.data.continueItems
 import app.quiet.launcher.data.isDaytime
 import app.quiet.launcher.data.networkName
 import app.quiet.launcher.media.Media
@@ -41,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -56,6 +59,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val prefs = Prefs(context)
     val apps = AppsRepository(context)
     private val forecast = WeatherRepository(context)
+    private val watchNext = WatchNext(context)
     private val jointSpace = JointSpace(context)
     private val tvSettings = TvSettingsRepository(jointSpace)
     private val tvInputs = InputsRepository(context, jointSpace)
@@ -116,8 +120,9 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     private var polling: Job? = null
 
     /**
-     * The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media and the TV's
-     * inputs, read the TV's settings once (they only change in the TV's own menus, which come to the front over us).
+     * The launcher is visible (activity onStart): refresh weather every 30 min, shift pixels, follow media, the TV's
+     * inputs and Continue watching, read the TV's settings once (they only change in the TV's own menus, which come to
+     * the front over us).
      */
     fun start() {
         apps.start()
@@ -128,6 +133,10 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         whileStarted = scope.launch {
             launch { forecast.keepFresh(weather) }
             launch { shiftPixels { pixelShift.value = it } }
+            launch {
+                watchNext.rows().combine(apps.apps) { rows, list -> continueItems(rows, list.associate { it.packageName to it.label }) }
+                    .collect { continueWatching.value = it }
+            }
             launch { tvSettings.refresh(tv) }
         }
     }

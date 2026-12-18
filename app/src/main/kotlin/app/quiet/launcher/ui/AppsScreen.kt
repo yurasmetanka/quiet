@@ -26,14 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.quiet.launcher.LauncherModel
 import app.quiet.launcher.Screen
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 const val APP_ROWS = 6
 
@@ -77,24 +75,11 @@ fun AppsScreen(m: LauncherModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scroll = rememberScrollState()
     val colX = remember { mutableStateMapOf<Int, Pair<Int, Int>>() } // column -> (x, width) in px
-    val density = LocalDensity.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(s.toastId) {
         if (s.toast != null) { delay(2000); s.toast = null }
     }
-    // Keep the focused column at least 120 px from the edges.
-    LaunchedEffect(s.index, colX.size) {
-        val (x, w) = colX[s.index / APP_ROWS] ?: return@LaunchedEffect
-        val margin = with(density) { 120.dp.toPx() }.toInt()
-        val viewport = with(density) { (1920 - 2 * Space.SAFE_X).dp.toPx() }.toInt()
-        val target = when {
-            x - scroll.value < margin - with(density) { Space.SAFE_X.dp.toPx() }.toInt() -> x
-            x + w - scroll.value > viewport -> x + w - viewport + margin
-            else -> return@LaunchedEffect
-        }
-        scope.launch { scroll.animateScrollTo(target.coerceAtLeast(0)) }
-    }
+    KeepInView(scroll, colX[s.index / APP_ROWS])
 
     Box(Modifier.fillMaxSize()) {
         Row(

@@ -17,7 +17,7 @@ data class Weather(
     val fetchedAtMillis: Long,
 )
 
-/** One Continue watching item (DESIGN §6.1). */
+/** One Continue watching item (DESIGN §6.1). Filled by data/ContinueWatching.kt. */
 data class ContinueItem(
     val title: String,
     /** e.g. "23 min left · Netflix · S2 E4" */
@@ -25,8 +25,10 @@ data class ContinueItem(
     /** 0..1 watched */
     val progress: Float,
     val packageName: String,
+    /** Resumes the item in its app; null opens the app. */
     val intent: Intent?,
-    val artwork: Bitmap? = null,
+    /** Poster or thumbnail as the app gave it (content:// or https://), for the glow (DESIGN §8); not loaded here. */
+    val artworkUri: String? = null,
 )
 
 /** The active media session (mini player, Now playing). Filled by media/Media.kt. */

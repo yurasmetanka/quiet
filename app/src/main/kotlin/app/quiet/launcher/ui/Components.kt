@@ -1,6 +1,7 @@
 package app.quiet.launcher.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -134,6 +137,27 @@ fun ProgressRing(fraction: Float, modifier: Modifier = Modifier) {
         val sz = Size(r * 2, r * 2)
         drawArc(c.border, 0f, 360f, false, tl, sz, style = Stroke(stroke))
         drawArc(c.textSecondary, -90f, 360f * fraction.coerceIn(0f, 1f), false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+    }
+}
+
+/**
+ * Scrolls a sideways row (full screen width, its content padded by [Space.SAFE_X]) so the focused item stays at least
+ * 120 px from the screen's edges (DESIGN §10). [item]: the focused item's x and width in the row, in px; null until laid out.
+ */
+@Composable
+fun KeepInView(scroll: ScrollState, item: Pair<Int, Int>?) {
+    val density = LocalDensity.current
+    LaunchedEffect(item) {
+        val (x, w) = item ?: return@LaunchedEffect
+        fun px(v: Int) = with(density) { v.dp.toPx() }.toInt()
+        val margin = px(120)
+        val viewport = px(1920 - 2 * Space.SAFE_X)
+        val target = when {
+            x - scroll.value < margin - px(Space.SAFE_X) -> x
+            x + w - scroll.value > viewport -> x + w - viewport + margin
+            else -> return@LaunchedEffect
+        }
+        scroll.animateScrollTo(target.coerceAtLeast(0))
     }
 }
 

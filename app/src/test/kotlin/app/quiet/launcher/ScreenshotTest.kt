@@ -50,6 +50,15 @@ class ScreenshotTest {
 
     @Test fun darkHome() = shoot("dark-home", ThemeMode.Dark)
     @Test fun lightHome() = shoot("light-home", ThemeMode.Light)
+    /** Not in the mocks: focus on Continue watching (DESIGN §6.1: as on the Apps grid). */
+    @Test fun darkHomeContinueFocused() = shoot("dark-home-continue-focused", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Right) }
+    @Test fun lightHomeContinueFocused() = shoot("light-home-continue-focused", ThemeMode.Light) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Right) }
+    /** Six items with a long title (420 px, DESIGN §10), focus on the last: the row scrolls to keep it in view. */
+    @Test fun darkHomeContinueScrolled() = shoot("dark-home-continue-scrolled", ThemeMode.Dark) {
+        it.continueWatching.value = Fixtures.cont + Fixtures.cont.take(2).map { c -> c.copy(title = "${c.title}: The Extended Director's Cut, Part Two") }
+        it.dispatch(Dpad.Down)
+        repeat(5) { _ -> it.dispatch(Dpad.Right) }
+    }
     @Test fun darkApps() = shoot("dark-apps", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
     @Test fun lightApps() = shoot("light-apps", ThemeMode.Light) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
     @Test fun darkControlsAppearance() = shoot("dark-controls-appearance", ThemeMode.Dark) {

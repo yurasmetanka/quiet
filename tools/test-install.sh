@@ -81,7 +81,8 @@ case "$*" in
     echo 'WifiConfigManager - Configured networks End ----' ;;
   'dumpsys power') echo "  mWakefulness=${WAKE:-Asleep}" ;;
   'input keyevent KEYCODE_HOME') [[ ${WAKE:-} == Awake ]] || touch "$F/woken"; touch "$F/home-pressed" ;;
-  'dumpsys package app.quiet.launcher') if [[ -f $F/installed ]]; then echo '    versionName=0.1.0'; else echo 'Unable to find package: app.quiet.launcher'; fi ;;
+  'dumpsys package app.quiet.launcher') if [[ -f $F/installed ]]; then echo '    versionName=0.1.0'
+    sed 's/$/: granted=true/; s/^/        /' "$F/grants" 2>/dev/null || true; else echo 'Unable to find package: app.quiet.launcher'; fi ;;
   'content write --uri content://app.quiet.launcher.config')   # ConfigProvider, simulated
     in=$(cat); [[ -z ${FAIL_WRITE:-} ]] || { echo 'Error while accessing provider:app.quiet.launcher.config' >&2; exit 0; }
     end=$(grep -v '^$' <<<"$in" | tail -n 1); [[ $end =~ ^#push\ ([A-Za-z0-9]+)$ ]] || exit 0
@@ -128,6 +129,7 @@ check 'prints the home switch' out "would run: adb shell cmd package set-home-ac
 check 'prints the disables' out 'would run: adb shell pm disable-user --user 0 com.google.android.tvlauncher'
 check 'prints the grant' out 'would run: adb shell cmd notification allow_listener app.quiet.launcher/app.quiet.launcher.media.MediaListener'
 check 'prints the location grant' out 'would run: adb shell pm grant app.quiet.launcher android.permission.ACCESS_FINE_LOCATION'
+check 'prints the permission grant' out 'would run: adb shell pm grant app.quiet.launcher android.permission.READ_TV_LISTINGS'
 check 'sends no change to the TV' bash -c "! grep -qE '$WRITES' '$FAKE/argv'"
 check 'writes no state, sends no config' none "$STATE" "$FAKE/prefs"
 check 'never prints the token' bash -c "! grep -qF -- \"\$1\" '$T/out'" _ "$SECRET"
@@ -148,7 +150,8 @@ check 'records on the TV' is "$FAKE/global.quiet_disabled" "$OFF"
 check 'records the stock home' is "$FAKE/global.quiet_home" "$STOCK"
 check 'records locally' is "$STATE" "$(printf 'home=%s\ndisabled=%s' "$STOCK" "$OFF")"
 check 'grants media access' is "$FAKE/listeners" app.quiet.launcher/app.quiet.launcher.media.MediaListener
-check 'grants precise location (Wi-Fi name)' is "$FAKE/grants" android.permission.ACCESS_FINE_LOCATION
+check 'grants precise location (Wi-Fi name)' grep -qxF android.permission.ACCESS_FINE_LOCATION "$FAKE/grants"
+check 'grants Continue watching' grep -qxF android.permission.READ_TV_LISTINGS "$FAKE/grants"
 check 'delivers the config' is "$FAKE/prefs" "$(printf 'HA_URL=http://192.168.1.2:8123\nHA_TOKEN=%s' "$SECRET")"
 check 'config and grants before Quiet first shows up' before 'content write' 'set-home-activity'
 check '...grants too' before 'allow_listener' 'set-home-activity'
@@ -169,6 +172,7 @@ check 'succeeds' [ $rc = 0 ]
 check 'shows the version' out 'Quiet: 0.1.0'
 check 'shows the home screen' out "Home screen: $QUIET"
 check 'shows media access' out 'Media: allowed'
+check 'shows Continue watching access' out 'Continue watching: allowed'
 check 'shows what is off' out "Turned off by Quiet: $OFF"
 check 'shows the config names' out 'Config on the TV: HA_TOKEN HA_URL'
 

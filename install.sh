@@ -22,6 +22,7 @@ CONF=$HOME/.config/quiet
 GRANTS=(
   "cmd notification allow_listener $LISTENER"    # media sessions: mini player, Now playing, play/pause key
   "pm grant $PKG android.permission.ACCESS_FINE_LOCATION"   # Sound & picture › Wi-Fi: the network's name
+  "pm grant $PKG android.permission.READ_TV_LISTINGS"   # Continue watching: other apps' Watch Next rows
   # "pm grant $PKG android.permission.EXAMPLE"   # runtime permissions other features add go here
 )
 
@@ -216,11 +217,14 @@ press_home() {   # only when the screen is on: never wake the TV
 
 status() {
   local v c d p ps=()
-  v=$(q shell dumpsys package "$PKG" | awk -F= '/^ *versionName=/ && !v { v = $2 } END { print v }')
+  d=$(q shell dumpsys package "$PKG")
+  v=$(awk -F= '/^ *versionName=/ && !v { v = $2 } END { print v }' <<<"$d")
   say "Quiet: ${v:-not installed}"
   say "Home screen: $(home_now)"
   if [[ $(q shell settings get secure enabled_notification_listeners) == *"$LISTENER"* ]]; then say "Media: allowed"
   else say "Media: not allowed (run ./install.sh)"; fi
+  if [[ $d == *"READ_TV_LISTINGS: granted=true"* ]]; then say "Continue watching: allowed"
+  else say "Continue watching: not allowed (run ./install.sh)"; fi
   say "Stock home: ${ORIG_HOME:-not recorded}"
   c=$(sed -n 's/.*keys=\([A-Z0-9_ ]*\).*/\1/p' <<<"$(config)"); say "Config on the TV: ${c:-none}"
   say "Turned off by Quiet: ${DISABLED:-nothing}"

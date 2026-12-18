@@ -1,10 +1,13 @@
 package app.quiet.launcher
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.media.tv.TvContract
+import android.net.Uri
 import android.view.KeyEvent
 import android.os.Looper
 import android.os.SystemClock
@@ -68,6 +71,41 @@ class NavigationTest {
         repeat(10) { m.dispatch(Dpad.Right) }
         assertEquals(HomeRow.Mini, m.home.row)
         m.dispatch(Dpad.Left); assertEquals(HomeRow.Continue, m.home.row)
+    }
+
+    @Test fun continueFocusStaysOnTheListWhenItShrinks() {
+        m.dispatch(Dpad.Down)
+        repeat(3) { m.dispatch(Dpad.Right) }
+        assertEquals(3, m.home.contIndex)
+        m.continueWatching.value = Fixtures.cont.take(2) // an app removed items while we were away
+        assertEquals(1, m.home.focusedContIndex())
+        m.dispatch(Dpad.Left); assertEquals(0, m.home.contIndex)
+    }
+
+    @Test fun continueFocusFollowsTheItemWhenTheListResorts() {
+        m.dispatch(Dpad.Down)
+        repeat(2) { m.dispatch(Dpad.Right) } // Salt & Iron
+        val c = Fixtures.cont
+        m.continueWatching.value = listOf(c[2], c[0], c[1], c[3]) // resumed and back: now the newest
+        assertEquals(0, m.home.focusedContIndex())
+        m.dispatch(Dpad.Right); assertEquals(1, m.home.contIndex)
+    }
+
+    @Test fun okOnContinueResumesTheItemElseOpensItsApp() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val launcher = ComponentName("pkg.netflix", "pkg.netflix.Main")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(launcher)
+            addIntentFilterForActivity(launcher, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        }
+        val resume = Intent(Intent.ACTION_VIEW, Uri.parse("nflx://watch/1")).setPackage("pkg.netflix")
+        m.continueWatching.value = listOf(Fixtures.cont[0].copy(intent = resume))
+        m.dispatch(Dpad.Down); m.dispatch(Dpad.Ok)
+        assertEquals("nflx://watch/1", shadowOf(app).nextStartedActivity.dataString)
+        // The app no longer takes the item's intent: open the app instead.
+        shadowOf(app).checkActivities(true)
+        m.dispatch(Dpad.Ok)
+        assertEquals(launcher, shadowOf(app).nextStartedActivity.component)
     }
 
     @Test fun appsGridFillsColumnsFirst() {
