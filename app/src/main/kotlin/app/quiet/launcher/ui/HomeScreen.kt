@@ -1,0 +1,290 @@
+package app.quiet.launcher.ui
+
+import android.text.format.DateFormat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.quiet.launcher.LauncherModel
+import app.quiet.launcher.Screen
+import app.quiet.launcher.data.AppEntry
+import kotlinx.coroutines.delay
+import java.util.Date
+import java.util.Locale
+
+enum class HomeRow { Favourites, Continue, Mini }
+
+/** Home's focus and move mode. Pure state + key handling, no UI (testable). */
+class HomeState(private val m: LauncherModel) {
+    var row by mutableStateOf(HomeRow.Favourites)
+    var favIndex by mutableIntStateOf(0)
+    var contIndex by mutableIntStateOf(0)
+    /** Index being moved in move mode, or -1. */
+    var moving by mutableIntStateOf(-1)
+
+    /** Pinned favourites, or the first 5 apps until something is pinned (DESIGN §10). */
+    fun favourites(): List<AppEntry> {
+        val all = m.apps.apps.value
+        val pinned = m.prefs.settings.value.favourites
+        if (pinned.isEmpty()) return all.take(5)
+        val byPkg = all.associateBy { it.packageName }
+        return pinned.mapNotNull { byPkg[it] }
+    }
+
+    fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; moving = -1 }
+
+    fun onKey(d: Dpad) {
+        val favs = favourites()
+        val cont = m.continueWatching.value
+        val mini = m.nowPlaying.value != null
+        if (moving >= 0) { moveKey(d, favs); return }
+        when (row) {
+            HomeRow.Favourites -> when (d) {
+                Dpad.Left -> favIndex = (favIndex - 1).coerceAtLeast(0)
+                Dpad.Right -> favIndex = (favIndex + 1).coerceAtMost((favs.size - 1).coerceAtLeast(0))
+                Dpad.Up -> m.go(Screen.Controls)
+                Dpad.Down -> if (cont.isNotEmpty()) {
+                    row = HomeRow.Continue
+                    contIndex = nearest(favIndex, favs.size, cont.size)
+                } else m.go(Screen.Apps)
+                Dpad.Ok -> favs.getOrNull(favIndex)?.let { m.apps.launch(it.packageName) }
+                Dpad.LongOk -> if (m.prefs.settings.value.favourites.isNotEmpty() && favs.isNotEmpty()) moving = favIndex
+                Dpad.Back -> Unit // Back on Home does nothing (DESIGN §3).
+            }
+            HomeRow.Continue -> when (d) {
+                Dpad.Left -> contIndex = (contIndex - 1).coerceAtLeast(0)
+                Dpad.Right -> if (contIndex < cont.size - 1) contIndex++ else if (mini) row = HomeRow.Mini
+                Dpad.Up -> row = HomeRow.Favourites
+                Dpad.Down -> m.go(Screen.Apps)
+                Dpad.Ok -> cont.getOrNull(contIndex)?.let { item ->
+                    val i = item.intent ?: m.apps.launchIntent(item.packageName)
+                    if (i != null) runCatching { m.context.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                else -> Unit
+            }
+            HomeRow.Mini -> when (d) {
+                Dpad.Left -> row = HomeRow.Continue
+                Dpad.Ok -> m.playPause()
+                Dpad.Up -> row = HomeRow.Favourites
+                Dpad.Down -> m.go(Screen.Apps)
+                else -> Unit
+            }
+        }
+        // Keep focus valid when the data under it changed.
+        if (row == HomeRow.Continue && cont.isEmpty()) row = HomeRow.Favourites
+        if (row == HomeRow.Mini && !mini) row = if (cont.isNotEmpty()) HomeRow.Continue else HomeRow.Favourites
+    }
+
+    private fun moveKey(d: Dpad, favs: List<AppEntry>) {
+        val list = favs.map { it.packageName }.toMutableList()
+        when (d) {
+            Dpad.Left, Dpad.Right -> {
+                val to = if (d == Dpad.Left) moving - 1 else moving + 1
+                if (to in list.indices) {
+                    list.add(to, list.removeAt(moving))
+                    m.prefs.update { it.copy(favourites = list) }
+                    moving = to; favIndex = to
+                }
+            }
+            Dpad.Ok, Dpad.Back -> moving = -1
+            else -> Unit
+        }
+    }
+
+    /** The item in the other row nearest horizontally (approximation by relative position). */
+    private fun nearest(i: Int, from: Int, to: Int): Int =
+        if (from <= 1 || to <= 1) 0 else ((i.toFloat() / (from - 1)) * (to - 1)).toInt().coerceIn(0, to - 1)
+}
+
+@Composable
+fun HomeScreen(m: LauncherModel) {
+    val c = LocalColors.current
+    val apps by m.apps.apps.collectAsStateWithLifecycle()
+    val settings by m.prefs.settings.collectAsStateWithLifecycle()
+    val cont by m.continueWatching.collectAsStateWithLifecycle()
+    val weather by m.weather.collectAsStateWithLifecycle()
+    val playing by m.nowPlaying.collectAsStateWithLifecycle()
+    val s = m.home
+    @Suppress("UNUSED_EXPRESSION") apps; settings // recompose when either changes
+    val favs = s.favourites()
+    val now = rememberNow()
+    val ctx = LocalContext.current
+
+    Box(Modifier.fillMaxSize()) {
+        // Header
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.SAFE_X.dp).offset(y = Space.HEADER_TOP.dp).height(Space.HEADER_HEIGHT.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EdgeHint("Controls", Chevron.Up)
+            Spacer(Modifier.weight(1f))
+            QText(formatDate(now), Type.date, c.textSecondary)
+        }
+
+        // Clock + weather
+        Column(Modifier.offset(x = 112.dp, y = 176.dp)) {
+            // Manrope's ascent/descent leave ~45 px above and below the digits at 248 px; trim them so the
+            // digits sit where the mock has them.
+            QText(formatTime(ctx, now), Type.clock, c.textPrimary, Modifier.trimVertical(45.dp))
+            val w = weather
+            if (w != null && System.currentTimeMillis() - w.fetchedAtMillis < 3 * 3600_000L) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.padding(start = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    QText("${w.temperatureC}°", Type.weather.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(400)), c.textPrimary)
+                    listOf(w.condition, "·", w.city, "·", "${w.tonightLowC}° tonight").forEach {
+                        QText(it, Type.weather, c.textSecondary)
+                    }
+                }
+            }
+        }
+
+        // Favourites
+        SectionLabel("Favourites", Modifier.offset(x = Space.SAFE_X.dp, y = 556.dp))
+        Row(
+            Modifier.offset(x = Space.SAFE_X.dp, y = (556 + 24 + 22).dp),
+            horizontalArrangement = Arrangement.spacedBy(60.dp),
+        ) {
+            favs.forEachIndexed { i, app ->
+                val focused = s.row == HomeRow.Favourites && s.favIndex == i
+                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline())
+            }
+        }
+
+        // Continue watching (hidden when empty)
+        if (cont.isNotEmpty()) {
+            SectionLabel("Continue watching", Modifier.offset(x = Space.SAFE_X.dp, y = 762.dp))
+            Row(
+                Modifier.offset(x = Space.SAFE_X.dp, y = (762 + 24 + 22).dp),
+                horizontalArrangement = Arrangement.spacedBy(72.dp),
+            ) {
+                cont.forEachIndexed { i, item ->
+                    val focused = s.row == HomeRow.Continue && s.contIndex == i
+                    Column(Modifier.widthIn(max = 420.dp)) {
+                        QText(item.title, Type.continueTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(if (focused) 500 else 400)), if (focused) c.textStrong else c.textPrimary)
+                        FocusUnderline(44.dp, 3.dp, focused, Modifier.padding(top = 4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProgressRing(item.progress)
+                            Spacer(Modifier.width(10.dp))
+                            QText(item.meta, Type.meta, c.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Footer
+        Row(
+            Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(horizontal = Space.SAFE_X.dp).padding(bottom = Space.FOOTER_BOTTOM.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            EdgeHint("All apps", Chevron.Down)
+            Spacer(Modifier.weight(1f))
+            playing?.let { p -> MiniPlayer(p.sourceApp, p.title, p.artist, p.isPlaying, s.row == HomeRow.Mini) }
+        }
+    }
+}
+
+@Composable
+private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modifier: Modifier) {
+    val c = LocalColors.current
+    val size by animateFloatAsState(if (focused) 76f else 46f, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "size")
+    val color by animateColorAsState(if (focused) c.textStrong else c.textSecondary, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "color")
+    Column(modifier) {
+        QText(
+            label,
+            Type.favourite.copy(
+                fontSize = androidx.compose.ui.unit.TextUnit(size, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight(if (focused) 500 else 300),
+                letterSpacing = if (focused) Type.favouriteFocused.letterSpacing else Type.favourite.letterSpacing,
+            ),
+            color,
+            Modifier.widthIn(max = 360.dp),
+        )
+        // In move mode the underline stays; the item simply follows the D-pad (DESIGN §3.1).
+        FocusUnderline(56.dp, 4.dp, focused || moving)
+    }
+}
+
+@Composable
+private fun MiniPlayer(source: String, title: String, artist: String, playing: Boolean, focused: Boolean) {
+    val c = LocalColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(horizontalAlignment = Alignment.End) {
+            QText(source.uppercase(), Type.miniLabel, c.textSecondary)
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.text.BasicText(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = c.textPrimary)) { append(title) }
+                    withStyle(SpanStyle(color = c.textSecondary)) { append(" — $artist") }
+                },
+                style = Type.track,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(20.dp))
+        Box(
+            Modifier.size(52.dp)
+                .border(if (focused) 3.dp else 1.dp, if (focused) c.accent else c.border, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { PlayPauseGlyph(playing, c.textPrimary, 16.dp) }
+    }
+}
+
+/** Ticks once a minute, on the minute. */
+@Composable
+fun rememberNow(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000 - System.currentTimeMillis() % 60_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+fun formatTime(ctx: android.content.Context, t: Long): String =
+    DateFormat.getTimeFormat(ctx).format(Date(t)).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?"), "")
+
+fun formatDate(t: Long): String {
+    val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
+    return java.text.SimpleDateFormat(pattern, Locale.getDefault()).format(Date(t))
+}
+
+/** Reports [amount] less height at the top and bottom than measured (draws unchanged). */
+fun Modifier.trimVertical(amount: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val t = amount.roundToPx()
+    layout(p.width, (p.height - 2 * t).coerceAtLeast(0)) { p.place(0, -t) }
+}
