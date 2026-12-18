@@ -29,6 +29,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * One line whose width never depends on [focused]: it always takes the room of its [focusedStyle] version, so a
+ * name turning heavier on focus doesn't push its neighbours (or the next column) aside.
+ */
+@Composable
+fun FocusText(text: String, style: TextStyle, focusedStyle: TextStyle, focused: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        QText(text, focusedStyle, Color.Transparent)
+        QText(text, if (focused) focusedStyle else style, color)
+    }
+}
+
 /** Plain text in the Quiet type system. One-line with ellipsis by default (DESIGN §10 truncation). */
 @Composable
 fun QText(

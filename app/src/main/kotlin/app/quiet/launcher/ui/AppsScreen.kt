@@ -125,9 +125,11 @@ fun AppsScreen(m: LauncherModel) {
                         val focused = i == s.index
                         Box(Modifier.height(64.dp).glowAnchor(m, Screen.Apps, focused)) {
                             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                                QText(
+                                FocusText(
                                     app.label,
-                                    Type.appName.copy(fontWeight = FontWeight(if (focused) 500 else 300)),
+                                    Type.appName.copy(fontWeight = FontWeight(300)),
+                                    Type.appName.copy(fontWeight = FontWeight(500)),
+                                    focused,
                                     if (focused) c.textStrong else c.textSecondary,
                                     Modifier.widthIn(max = 360.dp),
                                 )

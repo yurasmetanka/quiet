@@ -334,7 +334,7 @@ private fun ContinueEntry(item: ContinueItem, focused: Boolean, modifier: Modifi
     val color by animateColorAsState(if (focused) c.textStrong else c.textPrimary, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "color")
     Column(modifier.widthIn(max = 420.dp).semantics(mergeDescendants = true) { selected = focused }) {
         Box {
-            QText(item.title, Type.continueTitle.copy(fontWeight = FontWeight(if (focused) 500 else 400)), color)
+            FocusText(item.title, Type.continueTitle.copy(fontWeight = FontWeight(400)), Type.continueTitle.copy(fontWeight = FontWeight(500)), focused, color)
             // In the gap under the title, so focus never moves the meta row.
             FocusUnderline(44.dp, 3.dp, focused, Modifier.align(Alignment.BottomStart).offset(y = 5.dp))
         }
