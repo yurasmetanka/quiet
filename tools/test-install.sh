@@ -4,7 +4,8 @@
 #   tools/test-install.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'stop_adbd; rm -rf "$T"' EXIT
+stop_adbd() { kill "$(cat "$T/adbd" 2>/dev/null)" 2>/dev/null || true; rm -f "$T/adbd"; }   # the fake adb's server
 mkdir -p "$T/bin" "$T/sdk"
 export FAKE=$T/tv HOME=$T/home ANDROID_HOME=$T/sdk PATH=$T/bin:$PATH WAIT=20
 # shellcheck disable=SC2016  # a literal $ and ' on purpose: values must survive quoting untouched
@@ -20,11 +21,16 @@ cat >"$T/bin/adb" <<'EOF'
 set -euo pipefail
 F=$FAKE
 printf '%s\n' "$*" >>"$F/argv"
+read -r pid 2>/dev/null <"$F/../adbd" || pid=''
+if ! kill -0 "$pid" 2>/dev/null; then                           # no server: start one, like adb. Like adb's, it
+  sleep 300 </dev/null >/dev/null 2>&1 & echo $! >"$F/../adbd"   # outlives us, and holds every other fd it gets
+fi
 [[ $1 != -s ]] || shift 2
 pkgs() { cat "$F/packages"; [[ ! -f $F/installed ]] || echo app.quiet.launcher; }
 on()   { pkgs | grep -xF "$1" | grep -qvxF -f "$F/disabled"; }
 uid()  { pkgs | awk -v p="$1" '$0 == p { print 10000 + NR }'; }
 case $1 in
+  start-server) exit ;;
   devices) echo 'List of devices attached'
     [[ -f $F/connected ]] || exit 0
     n=$(cat "$F/unauthorized"); echo $((n > 0 ? n - 1 : 0)) >"$F/unauthorized"
@@ -263,6 +269,15 @@ check 'refuses' [ $rc != 0 ]
 check 'says why' out "this isn't an Android TV"
 NOT_TV=1 run --dry-run --force --apk "$T/quiet.apk"
 check '--force goes ahead' [ $rc = 0 ]
+
+echo '# piped (tee, CI, an agent), it ends: the adb server it starts holds none of its output open'
+fresh_tv; stop_adbd
+# shellcheck disable=SC2016  # $@ and $0 are the inner bash's
+if timeout 20 bash -c 'set -o pipefail; "$@" 2>&1 | cat >"$0"' "$T/out" ./install.sh --apk "$T/quiet.apk"; then rc=0; else rc=$?; fi
+check 'ends after Done' [ $rc = 0 ]
+check '...having started the server' kill -0 "$(cat "$T/adbd" 2>/dev/null)"
+check '...first' before start-server devices
+check '...and finished the install' out 'Done: Quiet is the home screen.'
 
 echo '# no TV on the network'
 fresh_tv; NO_TV=1 WAIT=1 run --status

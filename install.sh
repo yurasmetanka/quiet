@@ -6,7 +6,7 @@
 # (settings global quiet_disabled, quiet_home) and in ~/.config/quiet/state-<serial>. --dry-run prints every
 # adb command and changes nothing. The KEY=VALUE lines of ~/.config/quiet/*.env go to the app, never printed.
 set -euo pipefail
-exec 3>&2                                        # --dry-run's listing: never captured with output
+exec 3>&2                                        # --dry-run's listing: never captured with output, never given to adb
 stopped() { local rc=$?; ((rc == 0)) || [[ -n ${DIED:-} ]] || echo "error: stopped (exit $rc): an adb command failed? ./install.sh --status shows the state" >&2; }
 trap stopped EXIT                                # die explains itself; anything else that stops us, here
 
@@ -56,8 +56,9 @@ say()   { printf '%s\n' "$*"; }
 warn()  { printf 'warning: %s\n' "$*" >&2; }
 die()   { printf 'error: %s\n' "$*" >&2; DIED=1; exit 1; }
 show()  { [[ -z $DRY ]] || printf '  %s adb %s\n' "$1" "${*:2}" >&3; }
-q()     { show '$' "$@"; "$ADB" -s "$SERIAL" "$@" </dev/null | tr -d '\r'; }       # reads: run in --dry-run too
-w()     { show 'would run:' "$@"; [[ -n $DRY ]] || "$ADB" -s "$SERIAL" "$@" </dev/null | tr -d '\r'; }  # changes
+adb_()  { "$ADB" "$@" 3>&-; }   # every adb call: a server it starts outlives us and would hold fd 3 (our output) open
+q()     { show '$' "$@"; adb_ -s "$SERIAL" "$@" </dev/null | tr -d '\r'; }         # reads: run in --dry-run too
+w()     { show 'would run:' "$@"; [[ -n $DRY ]] || adb_ -s "$SERIAL" "$@" </dev/null | tr -d '\r'; }    # changes
 sq()    { printf "'%s'" "${1//\'/\'\\\'\'}"; }                                    # quote for the TV's shell
 has()   { [[ ,$1, == *,"$2",* ]]; }                                             # csv list contains
 pkgs()  { q shell pm list packages "$@" | sed 's/^package://'; }
@@ -81,14 +82,16 @@ build() {
 connect() {
   SERIAL=$TV; [[ $SERIAL == *:* ]] || SERIAL=$TV:5555
   local state told='' last=-99 deadline=$((SECONDS + WAIT))
+  show '$' start-server   # detached: it outlives us, so it must hold none of our output open (a pipe would never end)
+  adb_ start-server </dev/null >/dev/null 2>&1 || die "adb can't start its server: '$ADB start-server' says why"
   while :; do
-    show '$' devices; state=$("$ADB" devices | tr -d '\r' | awk -v s="$SERIAL" '$1 == s { print $2 }')
+    show '$' devices; state=$(adb_ devices | tr -d '\r' | awk -v s="$SERIAL" '$1 == s { print $2 }')
     case $state in
       device) return ;;
       unauthorized) [[ -n $told ]] || say "Accept 'Allow USB debugging' on the TV (tick Always allow)"; told=1 ;;
       *) if ((SECONDS - last >= 10)); then   # not connected, or offline: (re)connect, at most every 10 s
            show '$' connect "$SERIAL"; last=$SECONDS
-           "$ADB" disconnect "$SERIAL" >/dev/null 2>&1 || true; "$ADB" connect "$SERIAL" >/dev/null 2>&1 || true
+           adb_ disconnect "$SERIAL" >/dev/null 2>&1 || true; adb_ connect "$SERIAL" >/dev/null 2>&1 || true
            continue
          fi ;;
     esac
@@ -201,7 +204,7 @@ push_config() {   # *.env -> ConfigProvider (private prefs on the TV), through a
   [[ -n $files ]] || return 0   # no files: the TV keeps what it has
   say "Config for Quiet:${keys:- none (clears it)}"
   if [[ -n $DRY ]]; then show 'would run:' shell content write --uri "$CONFIG" "< (the lines, never shown)"; return; fi
-  printf '%s#push %s\n' "$lines" "$id" | "$ADB" -s "$SERIAL" shell content write --uri "$CONFIG" >/dev/null 2>&1 || true
+  printf '%s#push %s\n' "$lines" "$id" | adb_ -s "$SERIAL" shell content write --uri "$CONFIG" >/dev/null 2>&1 || true
   for i in 1 2 3; do   # the app stores them a moment after the pipe closes; the id says it was this push
     if [[ $(config) =~ push=${id}[^A-Za-z0-9] ]]; then return; fi; sleep "$i"
   done
