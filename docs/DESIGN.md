@@ -50,7 +50,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
 | Home | ↑ on Favourites | Go to Controls. |
 | Home | → on the last Continue item | Focus the mini player's pause button, if music is playing. ← returns. |
 | Home | OK | Open the app, or resume the item in its app. |
-| Home | Long OK on a favourite | Enter **move mode**: ← → reorder, OK or Back to finish. This isn't drawn; keep it minimal, with the item just following the D-pad. |
+| Home | Long OK on a favourite | Enter **move mode**: ← → reorder, OK or Back to finish. The item follows the D-pad with a 30 px chevron (`text.secondary`) in the gap on each side it can still move to, and the footer's "All apps" hint becomes keycaps "← → Move" · "OK Done". With nothing pinned yet, the apps shown are pinned first. |
 | Controls | ↑ ↓ | Move between categories. The right side changes immediately, no OK needed. |
 | Controls | → | Move into the detail list, focusing its first row. |
 | Controls | ← in the detail list | Back to the category. |

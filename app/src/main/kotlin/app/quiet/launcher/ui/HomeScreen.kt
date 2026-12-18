@@ -130,7 +130,11 @@ class HomeState(private val m: LauncherModel) {
                     contIndex = nearest(favIndex, favs.size, cont.size)
                 } else m.go(Screen.Apps)
                 Dpad.Ok -> favs.getOrNull(favIndex)?.let { m.apps.launch(it.packageName) }
-                Dpad.LongOk -> if (m.prefs.settings.value.favourites.isNotEmpty() && favs.isNotEmpty()) moving = favIndex
+                Dpad.LongOk -> if (favs.isNotEmpty()) {
+                    // Nothing pinned yet: pin the apps shown, so the new order sticks.
+                    if (m.prefs.settings.value.favourites.isEmpty()) m.prefs.update { it.copy(favourites = favs.map { a -> a.packageName }) }
+                    moving = favIndex
+                }
                 Dpad.Back -> Unit // Back on Home does nothing (DESIGN §3).
             }
             HomeRow.Continue -> when (d) {
@@ -237,7 +241,8 @@ fun HomeScreen(m: LauncherModel) {
         ) {
             favs.forEachIndexed { i, app ->
                 val focused = row == HomeRow.Favourites && fi == i
-                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.onBaseline(baseline).glowAnchor(m, Screen.Home, focused))
+                val moving = s.moving == i
+                FavouriteItem(app.label, focused, moving, left = moving && i > 0, right = moving && i < favs.lastIndex, Modifier.onBaseline(baseline).glowAnchor(m, Screen.Home, focused))
             }
         }
 
@@ -271,7 +276,8 @@ fun HomeScreen(m: LauncherModel) {
             Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(horizontal = Space.SAFE_X.dp).padding(bottom = Space.FOOTER_BOTTOM.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            EdgeHint("All apps", Chevron.Down)
+            // Move mode says so here, the only place it's spelled out.
+            if (s.moving >= 0) KeyHints("← →" to "Move", "OK" to "Done") else EdgeHint("All apps", Chevron.Down)
             Spacer(Modifier.weight(1f))
             // Hidden with no session, or without access to sessions (DESIGN §10).
             playing?.let { p ->
@@ -301,7 +307,7 @@ private fun Modifier.onBaseline(y: Int) = layout { measurable, constraints ->
 }
 
 @Composable
-private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modifier: Modifier) {
+private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, left: Boolean, right: Boolean, modifier: Modifier) {
     val c = LocalColors.current
     val t by animateFloatAsState(if (focused) 1f else 0f, tween(Motion.FOCUS_MS, easing = Motion.easing), label = "focus")
     Column(modifier) {
@@ -309,8 +315,14 @@ private fun FavouriteItem(label: String, focused: Boolean, moving: Boolean, modi
         // unfocused isn't cut when it's focused.
         val style = favouriteStyle(t)
         val cap = 360 * style.fontSize.value / Type.favourite.fontSize.value
-        QText(label, style, lerp(c.textSecondary, c.textStrong, t), Modifier.widthIn(max = cap.dp))
-        // In move mode the underline stays; the item simply follows the D-pad (DESIGN §3.1).
+        Box(contentAlignment = Alignment.CenterStart) {
+            QText(label, style, lerp(c.textSecondary, c.textStrong, t), Modifier.widthIn(max = cap.dp))
+            // Move mode: chevrons in the gaps either side show which ways the app can still go (DESIGN §3.1).
+            // Offsets don't take part in layout, so the row doesn't shift.
+            if (left) ChevronIcon(Chevron.Left, c.textSecondary, 30.dp, Modifier.align(Alignment.CenterStart).offset(x = (-44).dp, y = 8.dp))
+            if (right) ChevronIcon(Chevron.Right, c.textSecondary, 30.dp, Modifier.align(Alignment.CenterEnd).offset(x = 44.dp, y = 8.dp))
+        }
+        // In move mode the underline stays.
         FocusUnderline(56.dp, 4.dp, focused || moving, Modifier.alpha(if (moving) 1f else t))
     }
 }

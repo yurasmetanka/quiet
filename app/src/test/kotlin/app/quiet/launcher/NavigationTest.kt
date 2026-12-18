@@ -168,6 +168,15 @@ class NavigationTest {
         assertEquals(first, m.prefs.settings.value.favourites[1])
     }
 
+    @Test fun moveModeWithNothingPinnedPinsTheShownAppsInTheNewOrder() {
+        m.prefs.update { it.copy(favourites = emptyList()) }
+        val shown = m.home.favourites().map { it.packageName }
+        m.dispatch(Dpad.LongOk); assertEquals(0, m.home.moving)
+        m.dispatch(Dpad.Right); m.dispatch(Dpad.Back)
+        assertEquals(-1, m.home.moving)
+        assertEquals(listOf(shown[1], shown[0]) + shown.drop(2), m.prefs.settings.value.favourites)
+    }
+
     @Test fun controlsCategoriesAndBack() {
         m.dispatch(Dpad.Up)
         m.controls.catIndex = 0
