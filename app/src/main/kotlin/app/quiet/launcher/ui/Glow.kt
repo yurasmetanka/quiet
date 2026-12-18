@@ -106,7 +106,9 @@ fun glowSource(m: LauncherModel, screen: Screen = m.screen.value): GlowSource? =
     Screen.Home -> {
         val h = m.home
         when (h.focusedRow()) {
-            HomeRow.Favourites -> h.favourites().getOrNull(h.favIndex)?.let { GlowSource(GlowArt.App(it.packageName), "fav ${h.favIndex}") }
+            HomeRow.Favourites -> h.focusedFavIndex().let { i ->
+                h.favourites().getOrNull(i)?.let { GlowSource(GlowArt.App(it.packageName), "fav $i") }
+            }
             HomeRow.Continue -> h.focusedContIndex().let { i ->
                 m.continueWatching.value.getOrNull(i)?.let {
                     GlowSource(it.artworkUri?.let(GlowArt::Link) ?: GlowArt.App(it.packageName), "continue $i")

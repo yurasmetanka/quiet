@@ -125,6 +125,43 @@ class NavigationTest {
         assertTrue(m.appsScreen.toast != null)
     }
 
+    @Test fun holdOkWithNothingPinnedKeepsTheShownFavourites() {
+        m.prefs.update { it.copy(favourites = emptyList()) }
+        val shown = m.home.favourites().map { it.packageName }
+        assertEquals(5, shown.size)
+        m.go(Screen.Apps)
+        m.dispatch(Dpad.Right) // index 6: not one of the first 5
+        val pkg = m.apps.apps.value[6].packageName
+        m.dispatch(Dpad.LongOk)
+        assertEquals(shown + pkg, m.prefs.settings.value.favourites)
+        assertEquals("Added to Home", m.appsScreen.toast)
+    }
+
+    @Test fun holdOkWithNothingPinnedRemovesOneOfTheShownFavourites() {
+        m.prefs.update { it.copy(favourites = emptyList()) }
+        val shown = m.home.favourites().map { it.packageName }
+        m.go(Screen.Apps)
+        m.dispatch(Dpad.Down); m.dispatch(Dpad.Down) // index 2: one of the first 5
+        val pkg = m.apps.apps.value[2].packageName
+        m.dispatch(Dpad.LongOk)
+        assertEquals(shown - pkg, m.prefs.settings.value.favourites)
+        assertEquals("Removed from Home", m.appsScreen.toast)
+    }
+
+    @Test fun homeFocusFollowsAShorterFavouritesRow() {
+        m.continueWatching.value = emptyList()
+        m.prefs.update { it.copy(favourites = emptyList()) }
+        repeat(4) { m.dispatch(Dpad.Right) } // the 5th favourite
+        m.dispatch(Dpad.Down); assertEquals(Screen.Apps, m.screen.value)
+        m.dispatch(Dpad.LongOk) // removes the 1st app from Home: 4 left
+        m.dispatch(Dpad.Back)
+        val favs = m.prefs.settings.value.favourites
+        assertEquals(4, favs.size)
+        assertEquals(3, m.home.focusedFavIndex())
+        m.dispatch(Dpad.LongOk); m.dispatch(Dpad.Left); m.dispatch(Dpad.Ok) // move mode on the last one, no crash
+        assertEquals(listOf(favs[0], favs[1], favs[3], favs[2]), m.prefs.settings.value.favourites)
+    }
+
     @Test fun moveModeReorders() {
         val first = m.prefs.settings.value.favourites[0]
         m.dispatch(Dpad.LongOk); m.dispatch(Dpad.Right); m.dispatch(Dpad.Ok)

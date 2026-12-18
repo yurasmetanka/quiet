@@ -239,6 +239,15 @@ class GlowTest {
         assertNull(glowSource(m))
     }
 
+    @Test fun theSourceFollowsAShorterFavouritesRow() {
+        val m = LauncherModel(ApplicationProvider.getApplicationContext(), MainScope())
+        Fixtures.fill(m)
+        repeat(5) { m.dispatch(Dpad.Right) } // the last favourite, Max
+        assertEquals(GlowArt.App(Fixtures.favourites[5]), glowSource(m)!!.art)
+        m.prefs.toggleFavourite(Fixtures.favourites[5]) // removed in Apps: Home's focus falls back to Prime Video
+        assertEquals(GlowArt.App(Fixtures.favourites[4]), glowSource(m)!!.art)
+    }
+
     // ---------- Layer ----------
 
     private fun showing(): LauncherModel {

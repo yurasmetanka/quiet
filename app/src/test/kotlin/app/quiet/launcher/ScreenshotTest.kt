@@ -61,6 +61,10 @@ class ScreenshotTest {
         repeat(5) { _ -> it.dispatch(Dpad.Right) }
     }
     @Test fun darkApps() = shoot("dark-apps", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
+    /** Not in the mocks: nothing pinned, so the first 5 apps are on Home and carry the dot (DESIGN §10). */
+    @Test fun darkAppsNothingPinned() = shoot("dark-apps-nothing-pinned", ThemeMode.Dark) {
+        it.prefs.update { s -> s.copy(favourites = emptyList()) }; it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12
+    }
     @Test fun lightApps() = shoot("light-apps", ThemeMode.Light) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
     @Test fun darkControlsAppearance() = shoot("dark-controls-appearance", ThemeMode.Dark) {
         it.dispatch(Dpad.Up)

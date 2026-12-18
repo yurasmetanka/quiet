@@ -79,6 +79,9 @@ class HomeState(private val m: LauncherModel) {
 
     fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; moving = -1 }
 
+    /** [favIndex] within the favourites as they are now: removing one in Apps can shorten the row. */
+    fun focusedFavIndex(): Int = favIndex.coerceIn(0, (favourites().size - 1).coerceAtLeast(0))
+
     /** Where the focused Continue item is now; if it's gone, [contIndex] within the list as it is now. */
     fun focusedContIndex(): Int {
         val cont = m.continueWatching.value
@@ -100,6 +103,8 @@ class HomeState(private val m: LauncherModel) {
         val favs = favourites()
         val cont = m.continueWatching.value
         val mini = m.nowPlaying.value != null
+        favIndex = focusedFavIndex()
+        if (moving >= favs.size) moving = -1 // the app being moved is gone
         if (moving >= 0) { moveKey(d, favs); return }
         row = focusedRow()
         contIndex = focusedContIndex()
@@ -176,8 +181,9 @@ fun HomeScreen(m: LauncherModel) {
     val favs = s.favourites()
     val row = s.focusedRow()
     val ci = s.focusedContIndex()
+    val fi = s.focusedFavIndex()
     // Focus that fell back stays there, even if the mini player comes back.
-    SideEffect { s.row = row; s.contIndex = ci }
+    SideEffect { s.row = row; s.contIndex = ci; s.favIndex = fi }
     val now = rememberNow()
     val ctx = LocalContext.current
 
@@ -216,7 +222,7 @@ fun HomeScreen(m: LauncherModel) {
             horizontalArrangement = Arrangement.spacedBy(60.dp),
         ) {
             favs.forEachIndexed { i, app ->
-                val focused = row == HomeRow.Favourites && s.favIndex == i
+                val focused = row == HomeRow.Favourites && fi == i
                 FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline().glowAnchor(m, Screen.Home, focused))
             }
         }

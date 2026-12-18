@@ -57,6 +57,11 @@ class AppsState(private val m: LauncherModel) {
             Dpad.Back -> m.go(Screen.Home)
             Dpad.Ok -> m.apps.launch(apps[index].packageName)
             Dpad.LongOk -> {
+                // With nothing pinned, Home shows the first 5 apps (DESIGN §10): pin those, so only this app changes.
+                if (m.prefs.settings.value.favourites.isEmpty()) {
+                    val shown = m.home.favourites().map { it.packageName }
+                    m.prefs.update { it.copy(favourites = shown) }
+                }
                 val added = m.prefs.toggleFavourite(apps[index].packageName)
                 toast = if (added) "Added to Home" else "Removed from Home"
                 toastId++
@@ -70,6 +75,8 @@ fun AppsScreen(m: LauncherModel) {
     val c = LocalColors.current
     val apps by m.apps.apps.collectAsStateWithLifecycle()
     val settings by m.prefs.settings.collectAsStateWithLifecycle()
+    // The dot marks what Home shows, the first 5 apps included while nothing is pinned.
+    val onHome = remember(apps, settings.favourites) { m.home.favourites().map { it.packageName }.toSet() }
     val s = m.appsScreen
     val now = rememberNow()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -124,7 +131,7 @@ fun AppsScreen(m: LauncherModel) {
                                     if (focused) c.textStrong else c.textSecondary,
                                     Modifier.widthIn(max = 360.dp),
                                 )
-                                if (app.packageName in settings.favourites) {
+                                if (app.packageName in onHome) {
                                     Spacer(Modifier.width(12.dp))
                                     Dot(7.dp, c.accent)
                                 }
