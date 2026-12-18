@@ -116,7 +116,7 @@ fun AppsScreen(m: LauncherModel) {
                     column.forEachIndexed { r, app ->
                         val i = col * APP_ROWS + r
                         val focused = i == s.index
-                        Box(Modifier.height(64.dp)) {
+                        Box(Modifier.height(64.dp).glowAnchor(m, Screen.Apps, focused)) {
                             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                                 QText(
                                     app.label,

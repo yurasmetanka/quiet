@@ -65,6 +65,7 @@ fun QuietRoot(model: LauncherModel) {
                 .focusable()
         ) {
             QuietCanvas {
+                GlowLayer(model)
                 // Pixel shift (DESIGN §9.5), in design px, moved slowly so it isn't noticed.
                 val shift by model.pixelShift.collectAsStateWithLifecycle()
                 val moved by animateOffsetAsState(

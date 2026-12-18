@@ -217,7 +217,7 @@ fun HomeScreen(m: LauncherModel) {
         ) {
             favs.forEachIndexed { i, app ->
                 val focused = row == HomeRow.Favourites && s.favIndex == i
-                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline())
+                FavouriteItem(app.label, focused, moving = s.moving == i, Modifier.alignByBaseline().glowAnchor(m, Screen.Home, focused))
             }
         }
 
@@ -234,10 +234,12 @@ fun HomeScreen(m: LauncherModel) {
                     horizontalArrangement = Arrangement.spacedBy(72.dp),
                 ) {
                     cont.forEachIndexed { i, item ->
+                        val focused = row == HomeRow.Continue && ci == i
                         ContinueEntry(
                             item,
-                            focused = row == HomeRow.Continue && ci == i,
-                            Modifier.onGloballyPositioned { itemX[i] = it.positionInParent().x.toInt() to it.size.width },
+                            focused,
+                            Modifier.onGloballyPositioned { itemX[i] = it.positionInParent().x.toInt() to it.size.width }
+                                .glowAnchor(m, Screen.Home, focused),
                         )
                     }
                 }
@@ -252,7 +254,10 @@ fun HomeScreen(m: LauncherModel) {
             EdgeHint("All apps", Chevron.Down)
             Spacer(Modifier.weight(1f))
             // Hidden with no session, or without access to sessions (DESIGN §10).
-            playing?.let { p -> MiniPlayer(p.sourceApp, p.title, p.artist, p.isPlaying, row == HomeRow.Mini) }
+            playing?.let { p ->
+                val focused = row == HomeRow.Mini
+                MiniPlayer(p.sourceApp, p.title, p.artist, p.isPlaying, focused, Modifier.glowAnchor(m, Screen.Home, focused))
+            }
         }
     }
 }
@@ -300,7 +305,7 @@ private fun ContinueEntry(item: ContinueItem, focused: Boolean, modifier: Modifi
 
 /** Footer, right: source app, "Track — Artist", then a 52 px play/pause button (DESIGN §6.1). */
 @Composable
-private fun MiniPlayer(source: String, title: String, artist: String, playing: Boolean, focused: Boolean) {
+private fun MiniPlayer(source: String, title: String, artist: String, playing: Boolean, focused: Boolean, button: Modifier) {
     val c = LocalColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.widthIn(max = 760.dp), horizontalAlignment = Alignment.End) {
@@ -318,7 +323,7 @@ private fun MiniPlayer(source: String, title: String, artist: String, playing: B
         }
         Spacer(Modifier.width(20.dp))
         Box(
-            Modifier.size(52.dp)
+            button.size(52.dp)
                 .semantics { contentDescription = if (playing) "Pause" else "Play" }
                 .border(if (focused) 3.dp else 1.dp, if (focused) c.accent else c.border, CircleShape),
             contentAlignment = Alignment.Center,

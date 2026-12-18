@@ -1,6 +1,7 @@
 package app.quiet.launcher
 
 import android.content.ComponentName
+import android.graphics.Bitmap
 import app.quiet.launcher.data.AppEntry
 import app.quiet.launcher.data.ContinueItem
 import app.quiet.launcher.data.HaEntity
@@ -62,6 +63,20 @@ object Fixtures {
         ),
         insideC = 21.2,
     )
+
+    /** Colour from what's on: banners and the album in the mock's colours (tokens.json → glow → dark examples). */
+    val bannerColours = mapOf(
+        "pkg.netflix" to 0xFFA02028.toInt(), // netflixRed
+        "pkg.plex" to 0xFFCC8C28.toInt(), // plexAmber
+        "pkg.youtube" to 0xFFD02424.toInt(),
+        "pkg.spotify" to 0xFF1DB954.toInt(),
+        "pkg.primevideo" to 0xFF1A98FF.toInt(),
+        "pkg.max" to 0xFF4A2CF5.toInt(),
+    )
+    const val ALBUM_VIOLET = 0xFF7048A0.toInt() // albumViolet
+
+    /** A small bitmap of one colour, as art. */
+    fun art(rgb: Int): Bitmap = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888).apply { eraseColor(rgb) }
 
     fun fill(m: LauncherModel) {
         m.apps.setApps(apps)

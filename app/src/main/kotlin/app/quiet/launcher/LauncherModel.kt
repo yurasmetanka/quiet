@@ -32,6 +32,7 @@ import app.quiet.launcher.ui.ControlsState
 import app.quiet.launcher.ui.DarkColors
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.DpadReader
+import app.quiet.launcher.ui.GlowState
 import app.quiet.launcher.ui.HomeState
 import app.quiet.launcher.ui.LightColors
 import app.quiet.launcher.ui.QuietColors
@@ -102,6 +103,9 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     var skipNext: () -> Unit = {}
     var skipPrevious: () -> Unit = {}
     private val media = Media(this) // after the hooks it fills
+
+    /** Colour from what's on (DESIGN §8): extracted colours, the focused item's place, the glow on screen. */
+    val glow = GlowState(context).also { g -> apps.onPackageChanged = g.colours::forget }
 
     /** Whole-UI offset for OLED pixel shift (DESIGN §9.5), in design px. */
     val pixelShift = MutableStateFlow(IntOffset.Zero)

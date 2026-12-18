@@ -23,8 +23,14 @@ class AppsRepository(private val context: Context) {
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
+    /** Called with the package after an app is installed, removed or updated (and the list refreshed). */
+    var onPackageChanged: (String) -> Unit = {}
+
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = refresh()
+        override fun onReceive(c: Context, i: Intent) {
+            refresh()
+            i.data?.schemeSpecificPart?.let(onPackageChanged)
+        }
     }
 
     fun start() {

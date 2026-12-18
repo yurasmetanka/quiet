@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Renders every screen at 1920x1080 into app/build/outputs/roborazzi/ so it can be compared side by side with
@@ -114,6 +115,25 @@ class ScreenshotTest {
     @Test fun darkControlsNoMediaAccess() = shoot("dark-controls-no-media-access", ThemeMode.Dark) {
         it.nowPlaying.value = null; it.mediaAccess.value = false; nowPlaying(it)
     }
+
+    /** Colour from what's on (DESIGN §8), with banners and the album in the mock's colours. */
+    private fun colour(m: LauncherModel) {
+        m.prefs.update { it.copy(colourFromWhatsOn = true) }
+        m.glow.work = EmptyCoroutineContext
+        m.glow.colours.appArt = { pkg -> Fixtures.bannerColours[pkg]?.let(Fixtures::art) }
+        m.nowPlaying.value = Fixtures.playing.copy(artwork = Fixtures.art(Fixtures.ALBUM_VIOLET))
+    }
+    private fun colourApps(m: LauncherModel) { colour(m); m.dispatch(Dpad.Down); m.dispatch(Dpad.Down); m.appsScreen.index = 13 } // Plex
+    private fun colourAppearance(m: LauncherModel) {
+        colour(m); m.dispatch(Dpad.Up)
+        m.controls.catIndex = m.controls.categories().indexOfFirst { c -> c.id == "appearance" }
+    }
+    @Test fun darkColourHome() = shoot("dark-colour-home", ThemeMode.Dark, ::colour)
+    @Test fun lightColourHome() = shoot("light-colour-home", ThemeMode.Light, ::colour)
+    @Test fun darkColourApps() = shoot("dark-colour-apps", ThemeMode.Dark, ::colourApps)
+    @Test fun lightColourApps() = shoot("light-colour-apps", ThemeMode.Light, ::colourApps)
+    @Test fun darkColourControlsAppearance() = shoot("dark-colour-controls-appearance", ThemeMode.Dark, ::colourAppearance)
+    @Test fun lightColourControlsAppearance() = shoot("light-colour-controls-appearance", ThemeMode.Light, ::colourAppearance)
 
     @Suppress("unused") private val keep = KeyEvent.KEYCODE_DPAD_UP
 }

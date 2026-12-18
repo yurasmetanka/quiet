@@ -24,7 +24,7 @@ fun appearance(m: LauncherModel): Category {
                 options = themes.map { it.name }, selected = themes.indexOf(s.theme),
                 onPick = { i -> m.prefs.update { it.copy(theme = themes[i]) } },
             ),
-            ToggleRow("Colour from what's on", s.colourFromWhatsOn, "A soft glow from what's selected or playing") {
+            ToggleRow("Colour from what's on", s.colourFromWhatsOn, "A soft glow from the app, show or song you're on") {
                 m.prefs.update { it.copy(colourFromWhatsOn = !it.colourFromWhatsOn) }
             },
             ValueRow(
