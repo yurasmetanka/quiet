@@ -2,6 +2,7 @@ package app.quiet.launcher
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
@@ -15,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.controls.LIVING_ROOM
 import app.quiet.launcher.data.HaApi
 import app.quiet.launcher.data.LivingRoom
+import app.quiet.launcher.data.Prefs
 import app.quiet.launcher.data.TvChoice
 import app.quiet.launcher.data.TvSetting
 import app.quiet.launcher.ui.Dpad
@@ -24,6 +26,7 @@ import app.quiet.launcher.ui.ROWS_BUDGET
 import app.quiet.launcher.ui.SliderRow
 import app.quiet.launcher.ui.ToggleRow
 import app.quiet.launcher.ui.firstVisible
+import app.quiet.launcher.ui.glowSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
@@ -119,14 +122,14 @@ class NavigationTest {
     @Test fun holdOkInAppsTogglesFavourite() {
         m.go(Screen.Apps)
         val pkg = m.apps.apps.value[0].packageName
-        val before = pkg in m.prefs.settings.value.favourites
+        val before = pkg in m.prefs.settings.value.favourites!!
         m.dispatch(Dpad.LongOk)
-        assertEquals(!before, pkg in m.prefs.settings.value.favourites)
+        assertEquals(!before, pkg in m.prefs.settings.value.favourites!!)
         assertTrue(m.appsScreen.toast != null)
     }
 
     @Test fun holdOkWithNothingPinnedKeepsTheShownFavourites() {
-        m.prefs.update { it.copy(favourites = emptyList()) }
+        m.prefs.update { it.copy(favourites = null) }
         val shown = m.home.favourites().map { it.packageName }
         assertEquals(5, shown.size)
         m.go(Screen.Apps)
@@ -138,7 +141,7 @@ class NavigationTest {
     }
 
     @Test fun holdOkWithNothingPinnedRemovesOneOfTheShownFavourites() {
-        m.prefs.update { it.copy(favourites = emptyList()) }
+        m.prefs.update { it.copy(favourites = null) }
         val shown = m.home.favourites().map { it.packageName }
         m.go(Screen.Apps)
         m.dispatch(Dpad.Down); m.dispatch(Dpad.Down) // index 2: one of the first 5
@@ -150,26 +153,88 @@ class NavigationTest {
 
     @Test fun homeFocusFollowsAShorterFavouritesRow() {
         m.continueWatching.value = emptyList()
-        m.prefs.update { it.copy(favourites = emptyList()) }
+        m.prefs.update { it.copy(favourites = null) }
         repeat(4) { m.dispatch(Dpad.Right) } // the 5th favourite
         m.dispatch(Dpad.Down); assertEquals(Screen.Apps, m.screen.value)
         m.dispatch(Dpad.LongOk) // removes the 1st app from Home: 4 left
         m.dispatch(Dpad.Back)
-        val favs = m.prefs.settings.value.favourites
+        val favs = m.prefs.settings.value.favourites!!
         assertEquals(4, favs.size)
         assertEquals(3, m.home.focusedFavIndex())
         m.dispatch(Dpad.LongOk); m.dispatch(Dpad.Left); m.dispatch(Dpad.Ok) // move mode on the last one, no crash
         assertEquals(listOf(favs[0], favs[1], favs[3], favs[2]), m.prefs.settings.value.favourites)
     }
 
+    /** Hold OK in Apps on the only app on Home, as you would. */
+    private fun removeTheLastFavourite(index: Int) {
+        m.prefs.update { it.copy(favourites = listOf(m.apps.apps.value[index].packageName)) }
+        m.go(Screen.Apps)
+        m.appsScreen.index = index
+        m.dispatch(Dpad.LongOk)
+        assertEquals("Removed from Home", m.appsScreen.toast)
+    }
+
+    @Test fun removingTheLastFavouriteLeavesHomeWithoutFavourites() {
+        for (index in listOf(0, 12)) { // one of the first 5 apps, and one that isn't
+            removeTheLastFavourite(index)
+            assertTrue(m.home.favourites().isEmpty())
+            // Still so after a restart.
+            assertEquals(emptyList<String>(), Prefs(m.context).settings.value.favourites)
+        }
+        m.dispatch(Dpad.LongOk) // and back: only that app
+        assertEquals("Added to Home", m.appsScreen.toast)
+        assertEquals(listOf(m.apps.apps.value[12]), m.home.favourites())
+    }
+
+    @Test fun nothingPinnedYetSurvivesARestart() {
+        m.prefs.update { it.copy(favourites = null) }
+        assertNull(Prefs(m.context).settings.value.favourites)
+        // What older versions stored for it.
+        m.context.getSharedPreferences("quiet", Context.MODE_PRIVATE).edit().putString("favourites", "").commit()
+        assertNull(Prefs(m.context).settings.value.favourites)
+        m.context.getSharedPreferences("quiet", Context.MODE_PRIVATE).edit().putString("favourites", "pkg.b,pkg.a").commit()
+        assertEquals(listOf("pkg.b", "pkg.a"), Prefs(m.context).settings.value.favourites)
+    }
+
+    @Test fun withoutFavouritesHomeStartsOnContinueWatching() {
+        removeTheLastFavourite(0)
+        m.dispatch(Dpad.Back)
+        assertEquals(HomeRow.Continue, m.home.focusedRow())
+        m.dispatch(Dpad.Right); assertEquals(1, m.home.focusedContIndex())
+        m.goHome() // the Home button: the first item
+        assertEquals(HomeRow.Continue, m.home.focusedRow()); assertEquals(0, m.home.focusedContIndex())
+        repeat(10) { m.dispatch(Dpad.Right) }
+        assertEquals(HomeRow.Mini, m.home.row)
+        m.dispatch(Dpad.Up); assertEquals(Screen.Controls, m.screen.value)
+        m.dispatch(Dpad.Back); m.dispatch(Dpad.Left); assertEquals(HomeRow.Continue, m.home.row)
+        m.dispatch(Dpad.Up); assertEquals(Screen.Controls, m.screen.value)
+        m.dispatch(Dpad.Back); m.dispatch(Dpad.Down); assertEquals(Screen.Apps, m.screen.value)
+    }
+
+    @Test fun withoutFavouritesOrContinueUpAndDownStillWork() {
+        m.continueWatching.value = emptyList()
+        removeTheLastFavourite(0)
+        m.dispatch(Dpad.Back)
+        for (d in listOf(Dpad.Left, Dpad.Right, Dpad.Ok, Dpad.LongOk, Dpad.Back)) {
+            m.dispatch(d)
+            assertEquals(Screen.Home, m.screen.value); assertEquals(-1, m.home.moving)
+        }
+        assertNull(glowSource(m))
+        m.dispatch(Dpad.Up); assertEquals(Screen.Controls, m.screen.value)
+        m.dispatch(Dpad.Back); m.dispatch(Dpad.Down); assertEquals(Screen.Apps, m.screen.value)
+        m.dispatch(Dpad.Back)
+        m.continueWatching.value = Fixtures.cont // something to continue: focus lands on it
+        assertEquals(HomeRow.Continue, m.home.focusedRow())
+    }
+
     @Test fun moveModeReorders() {
-        val first = m.prefs.settings.value.favourites[0]
+        val first = m.prefs.settings.value.favourites!![0]
         m.dispatch(Dpad.LongOk); m.dispatch(Dpad.Right); m.dispatch(Dpad.Ok)
-        assertEquals(first, m.prefs.settings.value.favourites[1])
+        assertEquals(first, m.prefs.settings.value.favourites!![1])
     }
 
     @Test fun moveModeWithNothingPinnedPinsTheShownAppsInTheNewOrder() {
-        m.prefs.update { it.copy(favourites = emptyList()) }
+        m.prefs.update { it.copy(favourites = null) }
         val shown = m.home.favourites().map { it.packageName }
         m.dispatch(Dpad.LongOk); assertEquals(0, m.home.moving)
         m.dispatch(Dpad.Right); m.dispatch(Dpad.Back)

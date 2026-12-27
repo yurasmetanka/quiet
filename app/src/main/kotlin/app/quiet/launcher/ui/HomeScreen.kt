@@ -80,16 +80,16 @@ class HomeState(private val m: LauncherModel) {
     /** Index being moved in move mode, or -1. */
     var moving by mutableIntStateOf(-1)
 
-    /** Pinned favourites, or the first 5 apps until something is pinned (DESIGN §10). */
+    /** Pinned favourites, or the first 5 apps until something is pinned; empty hides the row (DESIGN §10). */
     fun favourites(): List<AppEntry> {
         val all = m.apps.apps.value
-        val pinned = m.prefs.settings.value.favourites
-        if (pinned.isEmpty()) return all.take(5)
+        val pinned = m.prefs.settings.value.favourites ?: return all.take(5)
         val byPkg = all.associateBy { it.packageName }
         return pinned.mapNotNull { byPkg[it] }
     }
 
-    fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; moving = -1 }
+    /** Or the first Continue item while there are no favourites ([focusedRow]). */
+    fun focusFirstFavourite() { row = HomeRow.Favourites; favIndex = 0; contIndex = 0; contKey = null; moving = -1 }
 
     /** [favIndex] within the favourites as they are now: removing one in Apps can shorten the row. */
     fun focusedFavIndex(): Int = favIndex.coerceIn(0, (favourites().size - 1).coerceAtLeast(0))
@@ -101,12 +101,16 @@ class HomeState(private val m: LauncherModel) {
         return if (same >= 0) same else contIndex.coerceIn(0, (cont.size - 1).coerceAtLeast(0))
     }
 
-    /** [row], or where focus falls back to once that row is gone (playback stopped, Continue emptied). */
+    /**
+     * [row], or where focus falls back to once that row is gone (playback stopped, Continue emptied, the last
+     * favourite removed). With neither favourites nor Continue items it's Favourites, with nothing focused.
+     */
     fun focusedRow(): HomeRow {
         val cont = m.continueWatching.value.isNotEmpty()
         return when {
             row == HomeRow.Mini && m.nowPlaying.value == null -> if (cont) HomeRow.Continue else HomeRow.Favourites
             row == HomeRow.Continue && !cont -> HomeRow.Favourites
+            row == HomeRow.Favourites && cont && favourites().isEmpty() -> HomeRow.Continue
             else -> row
         }
     }
@@ -132,7 +136,7 @@ class HomeState(private val m: LauncherModel) {
                 Dpad.Ok -> favs.getOrNull(favIndex)?.let { m.apps.launch(it.packageName) }
                 Dpad.LongOk -> if (favs.isNotEmpty()) {
                     // Nothing pinned yet: pin the apps shown, so the new order sticks.
-                    if (m.prefs.settings.value.favourites.isEmpty()) m.prefs.update { it.copy(favourites = favs.map { a -> a.packageName }) }
+                    if (m.prefs.settings.value.favourites == null) m.prefs.update { it.copy(favourites = favs.map { a -> a.packageName }) }
                     moving = favIndex
                 }
                 Dpad.Back -> Unit // Back on Home does nothing (DESIGN §3).
@@ -140,7 +144,7 @@ class HomeState(private val m: LauncherModel) {
             HomeRow.Continue -> when (d) {
                 Dpad.Left -> contIndex = (contIndex - 1).coerceAtLeast(0)
                 Dpad.Right -> if (contIndex < cont.size - 1) contIndex++ else if (mini) row = HomeRow.Mini
-                Dpad.Up -> row = HomeRow.Favourites
+                Dpad.Up -> up(favs)
                 Dpad.Down -> m.go(Screen.Apps)
                 Dpad.Ok -> cont.getOrNull(contIndex)?.let(::resume)
                 else -> Unit
@@ -148,7 +152,7 @@ class HomeState(private val m: LauncherModel) {
             HomeRow.Mini -> when (d) {
                 Dpad.Left -> row = HomeRow.Continue
                 Dpad.Ok -> m.playPause()
-                Dpad.Up -> row = HomeRow.Favourites
+                Dpad.Up -> up(favs)
                 Dpad.Down -> m.go(Screen.Apps)
                 else -> Unit
             }
@@ -162,6 +166,9 @@ class HomeState(private val m: LauncherModel) {
             if (runCatching { m.context.startActivity(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
         }
     }
+
+    /** ↑ from Continue watching or the mini player: Favourites, or Controls while that row is hidden. */
+    private fun up(favs: List<AppEntry>) { if (favs.isEmpty()) m.go(Screen.Controls) else row = HomeRow.Favourites }
 
     private fun moveKey(d: Dpad, favs: List<AppEntry>) {
         val list = favs.map { it.packageName }.toMutableList()
@@ -231,8 +238,8 @@ fun HomeScreen(m: LauncherModel) {
             }
         }
 
-        // Favourites
-        SectionLabel("Favourites", Modifier.offset(x = Space.SAFE_X.dp, y = 556.dp))
+        // Favourites (hidden when empty)
+        if (favs.isNotEmpty()) SectionLabel("Favourites", Modifier.offset(x = Space.SAFE_X.dp, y = 556.dp))
         // Every name sits on the focused name's baseline, so the row never bobs while a name grows or shrinks.
         val baseline = rememberTextMeasurer().measure("A", favouriteStyle(1f)).firstBaseline.roundToInt()
         Row(

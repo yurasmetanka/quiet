@@ -73,13 +73,24 @@ class ScreenshotTest {
         it.dispatch(Dpad.Down)
         repeat(5) { _ -> it.dispatch(Dpad.Right) }
     }
+    /** Not in the mocks: every favourite removed, so the row is hidden and focus is on Continue watching (DESIGN §10). */
+    @Test fun darkHomeNoFavourites() {
+        shoot("dark-home-no-favourites", ThemeMode.Dark)
+        rule.onNodeWithText("Favourites", ignoreCase = true).assertExists()
+        rule.runOnIdle { shot.prefs.update { s -> s.copy(favourites = emptyList()) } }
+        rule.mainClock.advanceTimeBy(2000)
+        rule.onNodeWithText("Favourites", ignoreCase = true).assertDoesNotExist()
+        rule.onNodeWithText(Fixtures.cont[0].title).assertIsSelected()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/dark-home-no-favourites.png")
+    }
+    @Test fun lightHomeNoFavourites() = shoot("light-home-no-favourites", ThemeMode.Light) { it.prefs.update { s -> s.copy(favourites = emptyList()) } }
     @Test fun darkHomeMoving() = shoot("dark-home-moving", ThemeMode.Dark, keys = listOf(Dpad.Right, Dpad.LongOk, Dpad.Right))
     @Test fun lightHomeMoving() = shoot("light-home-moving", ThemeMode.Light, keys = listOf(Dpad.Right, Dpad.LongOk, Dpad.Right))
 
     @Test fun darkApps() = shoot("dark-apps", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
     /** Not in the mocks: nothing pinned, so the first 5 apps are on Home and carry the dot (DESIGN §10). */
     @Test fun darkAppsNothingPinned() = shoot("dark-apps-nothing-pinned", ThemeMode.Dark) {
-        it.prefs.update { s -> s.copy(favourites = emptyList()) }; it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12
+        it.prefs.update { s -> s.copy(favourites = null) }; it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12
     }
     @Test fun lightApps() = shoot("light-apps", ThemeMode.Light) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
     @Test fun darkControlsAppearance() = shoot("dark-controls-appearance", ThemeMode.Dark) {

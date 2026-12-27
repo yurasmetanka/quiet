@@ -57,8 +57,8 @@ class AppsState(private val m: LauncherModel) {
             Dpad.Back -> m.go(Screen.Home)
             Dpad.Ok -> m.apps.launch(apps[index].packageName)
             Dpad.LongOk -> {
-                // With nothing pinned, Home shows the first 5 apps (DESIGN §10): pin those, so only this app changes.
-                if (m.prefs.settings.value.favourites.isEmpty()) {
+                // With nothing pinned yet, Home shows the first 5 apps (DESIGN §10): pin those, so only this app changes.
+                if (m.prefs.settings.value.favourites == null) {
                     val shown = m.home.favourites().map { it.packageName }
                     m.prefs.update { it.copy(favourites = shown) }
                 }
@@ -75,7 +75,7 @@ fun AppsScreen(m: LauncherModel) {
     val c = LocalColors.current
     val apps by m.apps.apps.collectAsStateWithLifecycle()
     val settings by m.prefs.settings.collectAsStateWithLifecycle()
-    // The dot marks what Home shows, the first 5 apps included while nothing is pinned.
+    // The dot marks what Home shows, the first 5 apps included until something is pinned.
     val onHome = remember(apps, settings.favourites) { m.home.favourites().map { it.packageName }.toSet() }
     val s = m.appsScreen
     val now = rememberNow()

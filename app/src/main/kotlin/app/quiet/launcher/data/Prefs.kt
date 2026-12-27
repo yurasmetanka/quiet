@@ -13,8 +13,8 @@ data class Settings(
     val colourFromWhatsOn: Boolean = false,
     /** Minutes; 0 = off. Options: 0, 1, 2, 5, 10. */
     val dimAfterMinutes: Int = 2,
-    /** Pinned favourites, in order. Empty = show the first 5 apps (DESIGN §10). */
-    val favourites: List<String> = emptyList(),
+    /** Pinned favourites, in order. Null = none pinned yet: show the first 5 apps; empty = all removed (DESIGN §10). */
+    val favourites: List<String>? = null,
     /** Last Controls category id, remembered across restarts (DESIGN §3). */
     val lastCategory: String? = null,
 )
@@ -29,7 +29,8 @@ class Prefs(context: Context) {
         theme = runCatching { ThemeMode.valueOf(sp.getString("theme", null)!!) }.getOrDefault(ThemeMode.Automatic),
         colourFromWhatsOn = sp.getBoolean("glow", false),
         dimAfterMinutes = sp.getInt("dim", 2),
-        favourites = sp.getString("favourites", "")!!.split(',').filter { it.isNotBlank() },
+        // Every name ends with a comma, so "," is "all removed"; "" is "none pinned yet", as older versions stored it.
+        favourites = sp.getString("favourites", null)?.ifEmpty { null }?.split(',')?.filter { it.isNotBlank() },
         lastCategory = sp.getString("category", null),
     )
 
@@ -40,7 +41,7 @@ class Prefs(context: Context) {
             .putString("theme", s.theme.name)
             .putBoolean("glow", s.colourFromWhatsOn)
             .putInt("dim", s.dimAfterMinutes)
-            .putString("favourites", s.favourites.joinToString(","))
+            .putString("favourites", s.favourites?.joinToString(",", postfix = ","))
             .putString("category", s.lastCategory)
             .apply()
     }
@@ -48,8 +49,9 @@ class Prefs(context: Context) {
     fun toggleFavourite(pkg: String): Boolean {
         var added = false
         update { s ->
-            if (pkg in s.favourites) s.copy(favourites = s.favourites - pkg)
-            else { added = true; s.copy(favourites = s.favourites + pkg) }
+            val favs = s.favourites.orEmpty()
+            added = pkg !in favs
+            s.copy(favourites = if (added) favs + pkg else favs - pkg)
         }
         return added
     }

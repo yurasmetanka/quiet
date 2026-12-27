@@ -34,7 +34,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
         └───────────┘
 ```
 
-- **Home button** on the remote: always goes to Home, with focus on the first favourite.
+- **Home button** on the remote: always goes to Home, with focus on the first favourite (or the first Continue watching item if there are no favourites).
 - **Back** on Home: does nothing. Don't exit, and don't show a "press again to exit" message.
 - Moving between screens is a **vertical slide** of the whole screen: 320 ms, `cubic-bezier(0.2, 0, 0, 1)`. Controls comes in from the top, Apps from the bottom.
 - Each screen **remembers its last focus** while the launcher is running. Controls also remembers the last category across restarts.
@@ -46,7 +46,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
 | Home | ← → | Move within the current row (Favourites, or Continue watching). |
 | Home | ↓ on Favourites | Go to the Continue watching row, to the item nearest horizontally. If that row is hidden, go to Apps. |
 | Home | ↓ on Continue watching | Go to Apps. |
-| Home | ↑ on Continue watching | Go back to Favourites. |
+| Home | ↑ on Continue watching | Go back to Favourites. If that row is hidden, go to Controls. |
 | Home | ↑ on Favourites | Go to Controls. |
 | Home | → on the last Continue item | Focus the mini player's pause button, if music is playing. ← returns. |
 | Home | OK | Open the app, or resume the item in its app. |
@@ -220,6 +220,7 @@ A 22 px chevron, a 10 px gap, then 22 px text in `text.secondary`. They tell you
 | No media session | Hide the mini player. The Now playing category shows "Nothing playing" (52 / 300 title only). |
 | Weather unavailable or older than 3 h | Hide the weather line; the clock stays. |
 | No favourites yet | Show the first 5 apps in alphabetical order as favourites until the user pins some. |
+| Every favourite removed | Hide the whole section, label included; the first 5 apps don't come back. Focus starts on Continue watching. If that's hidden too, nothing is focused: ↑ goes to Controls and ↓ to Apps. |
 | Long names | Favourites truncate at 360 px, Continue titles at 420 px, app names at 360 px, with an ellipsis. Detail row values truncate at 420 px. |
 | Many favourites | The row scrolls sideways, keeping focus at least 120 px from the edges. |
 | Input disconnected while selected | The status changes to "No signal" without moving focus. |
