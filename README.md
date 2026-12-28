@@ -44,7 +44,7 @@ On a real TV, a Philips 65OLED907 with Android TV 11, signed in and in normal us
 
 | | Quiet | Stock launcher |
 |---|---|---|
-| Memory, a minute after opening | **under 60 MB** | about 150 MB |
+| Memory, a minute after opening | **44 MB** | 112 MB |
 | Storage, with its data | **7 MB** | 51 MB |
 | Permissions it asks for | **8** | 24 |
 | Ads and recommendations | none | yes |
