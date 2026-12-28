@@ -416,7 +416,7 @@ fun Modifier.focusRing(color: Color, radius: Int): Modifier = drawBehind {
     )
 }
 
-/** Detail rows' heights (DESIGN §6.2, the living-room reference HTML): sliders 112, scenes 32 + 58. */
+/** Detail rows' heights (DESIGN §6.2): sliders 112, scenes 32 + 58. */
 internal fun rowHeight(row: DetailRow) = when {
     row is PillsRow -> 90
     row is SliderRow || row.sub != null -> 112
@@ -488,7 +488,7 @@ private fun DetailRowView(row: DetailRow, focused: Boolean, last: Boolean, sub: 
                 } else QText(row.status, Type.rowValue, fg2)
             }
             is SliderRow -> {
-                // Label 240, 32 gap, track, 32 gap, value right-aligned in at least 72 (reference HTML).
+                // Label 240, 32 gap, track, 32 gap, value right-aligned in at least 72.
                 Spacer(Modifier.width(32.dp))
                 val track = if (focused) fg2.copy(alpha = 0.35f) else c.border
                 Box(Modifier.weight(1f).height(6.dp).background(track, RoundedCornerShape(3.dp))) {
@@ -558,7 +558,7 @@ private fun MediaButtons(row: MediaButtonsRow, focused: Int) {
     }
 }
 
-/** Stepper's − / +: 50 px round outline button with an 18 px glyph, stroke 2 (reference HTML). */
+/** Stepper's − / +: 50 px round outline button with an 18 px glyph, stroke 2. */
 @Composable
 private fun StepButton(plus: Boolean, color: Color, border: Color) {
     Box(Modifier.size(50.dp).border(1.dp, border, CircleShape), contentAlignment = Alignment.Center) {

@@ -56,7 +56,7 @@ internal fun rows(room: Room, ha: HomeAssistant): List<DetailRow> {
 /** "off" → "Off", "heat_cool" → "Heat cool". */
 private val HaEntity.stateWords get() = state.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
-/** "Lights, heating and scenes · 21° inside" (the mock's sub-line). */
+/** "Lights, heating and scenes · 21° inside" (the sub-line). */
 internal fun describe(room: Room): String {
     val kinds = listOf("light" to "lights", "switch" to "switches", "climate" to "heating", "scene" to "scenes")
         .filter { (d, _) -> room.entities.any { it.domain == d } }.map { it.second }

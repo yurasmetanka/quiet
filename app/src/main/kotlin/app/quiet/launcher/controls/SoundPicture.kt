@@ -28,7 +28,7 @@ fun soundAndPicture(m: LauncherModel): Category {
     return Category(
         id = "sound",
         title = "Sound & picture",
-        icon = Icons.AutoMirrored.Outlined.VolumeDown, // a speaker with one wave, as drawn
+        icon = Icons.AutoMirrored.Outlined.VolumeDown, // a speaker with one wave
         description = "How this TV looks and sounds",
         rows = listOfNotNull(
             row("Sound output", TvSetting.SoundOutput, Settings.ACTION_SOUND_SETTINGS),

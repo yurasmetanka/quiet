@@ -1,0 +1,46 @@
+# Push a tag like v1.0.0: tests, builds, signs and publishes quiet.apk, which ./install.sh --release downloads.
+# Run by hand (Actions, release, Run workflow): the same without publishing; the APK is in the run's artifacts.
+# Needs these repository secrets (the same key every time, or TVs can't update in place):
+#   SIGNING_KEY (base64 of the .jks), SIGNING_PASSWORD (store and key), SIGNING_ALIAS
+name: release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v4
+        with: { packages: "platforms;android-37.1 build-tools;37.0.0" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          ALIAS: ${{ secrets.SIGNING_ALIAS }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::add the signing secrets first (see this file's first lines)"; exit 1; }
+          conf=$HOME/.config/quiet; mkdir -p "$conf"
+          base64 -d <<<"$KEY" >"$conf/quiet.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$conf/quiet.jks" "$PASSWORD" "$ALIAS" "$PASSWORD" >"$conf/signing.properties"
+      - name: The tag is the app's version
+        if: github.ref_type == 'tag'
+        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - run: ./gradlew --no-configuration-cache testDebugUnitTest assembleRelease
+      - name: Signed with our key, not a debug one
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk quiet.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs quiet.apk | tee certs.txt
+          grep -q 'certificate DN: CN=Quiet$' certs.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: quiet, path: quiet.apk }
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" quiet.apk --verify-tag --generate-notes

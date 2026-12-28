@@ -71,9 +71,9 @@ class TvSettingsRepositoryTest {
 
     private val repo by lazy { TvSettingsRepository(JointSpace(context, "http://127.0.0.1:${server.address.port}/6/")) }
 
-    /** A Philips 65OLED855's menu (test resources); Picture mode is Movie (5), Ambilight follows video. */
+    /** A Philips TV's menu (test resources); Picture mode is Movie (5), Ambilight follows video. */
     private fun aWorkingTv() {
-        answers["menuitems/settings/structure"] = javaClass.getResource("/jointspace/menu-structure-65oled855.json")!!.readText()
+        answers["menuitems/settings/structure"] = javaClass.getResource("/jointspace/menu-structure.json")!!.readText()
         answers["menuitems/settings/current"] = current(picture = 5)
         answers["strings"] = """{"translations":[{"string_id":"org.droidtv.ui.strings.R.string.MAIN_MOVIE","string_translation":"Film"}]}"""
         answers["ambilight/power"] = """{"power":"On"}"""
@@ -81,8 +81,8 @@ class TvSettingsRepositoryTest {
 
     private fun current(picture: Int) =
         """{"values":[
-            {"value":{"Nodeid":2131230858,"Controllable":true,"Available":true,"data":{"selected_item":$picture}}},
-            {"value":{"Nodeid":2131230766,"Controllable":true,"Available":true,"data":{"activenode_id":2131230768}}}
+            {"value":{"Nodeid":201,"Controllable":true,"Available":true,"data":{"selected_item":$picture}}},
+            {"value":{"Nodeid":410,"Controllable":true,"Available":true,"data":{"activenode_id":412}}}
         ]}"""
 
     private fun refresh() = runBlocking { repo.refresh(into) }
@@ -137,7 +137,7 @@ class TvSettingsRepositoryTest {
         holdPath = "menuitems/settings/current"
         val reading = launch { repo.refresh(into) }
         withContext(Dispatchers.IO) { arrived.await(10, TimeUnit.SECONDS) }
-        // You picks Standard while the TV is still answering the read; LauncherModel.pickTv shows it at once.
+        // The user picks Standard while the TV is still answering the read; LauncherModel.pickTv shows it at once.
         into.value = mapOf(TvSetting.PictureMode to TvChoice("Standard", emptyList(), -1))
         val picking = launch(start = CoroutineStart.UNDISPATCHED) { repo.apply(standard) }
         release.countDown()

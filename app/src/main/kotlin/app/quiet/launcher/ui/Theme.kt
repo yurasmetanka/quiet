@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import app.quiet.launcher.R
 
 /*
- * Design tokens from docs/design/tokens.json.
+ * Design tokens: every colour, type size, spacing value and timing (docs/DESIGN.md says what each is for).
  *
  * Units: the whole UI runs with a Density where 1.dp == 1 design px on the 1920x1080 canvas
  * (see QuietCanvas in QuietRoot.kt), so every number here is copied straight from the spec.
@@ -136,7 +136,7 @@ fun quietText(
     lineHeightStyle = if (lineHeight != null) LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both) else null,
 )
 
-/** Type scale (tokens.json -> type). */
+/** Type scale (DESIGN §5.2). */
 object Type {
     val clock = quietText(248, 200, (-0.045).em, tabular = true, lineHeight = 1.0f)
     val pageTitle = quietText(56, 300, (-0.02).em, lineHeight = 1.1f)
@@ -166,7 +166,7 @@ object Type {
     val miniLabel = quietText(16, 500, 0.16.em)
 }
 
-/** Motion (tokens.json -> motion). Kept short on purpose: motion only where it explains a change. */
+/** Motion. Kept short on purpose: motion only where it explains a change. */
 object Motion {
     val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     const val SCREEN_MS = 320
@@ -177,7 +177,7 @@ object Motion {
     const val SHIFT_MS = 2000
 }
 
-/** Layout constants (tokens.json -> space), in design px == dp. */
+/** Layout constants (DESIGN §4), in design px == dp. */
 object Space {
     const val SAFE_X = 120
     const val HEADER_TOP = 56

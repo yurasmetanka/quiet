@@ -34,7 +34,7 @@ import app.quiet.launcher.Screen
 
 /**
  * Lays the UI out on the design's 1920x1080 canvas: inside, 1.dp == 1 design px whatever the TV's real density,
- * so sizes from DESIGN.md/tokens.json are used as-is.
+ * so sizes from docs/DESIGN.md are used as-is.
  */
 @Composable
 fun QuietCanvas(content: @Composable () -> Unit) {

@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Your own signing key, kept outside the repo. Without this file every build uses this computer's Android debug key,
+// which is fine for your own TV. An app signed with one key can't be updated in place by a build signed with another.
+//   ~/.config/quiet/signing.properties: storeFile, storePassword, keyAlias, keyPassword
+val signingFile = File(System.getProperty("user.home"), ".config/quiet/signing.properties")
+val signing = providers.fileContents(layout.projectDirectory.file(signingFile.path)).asText.orNull
+    ?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
     namespace = "app.quiet.launcher"
@@ -9,10 +18,19 @@ android {
 
     defaultConfig {
         applicationId = "app.quiet.launcher"
-        minSdk = 28          // Philips 65OLED907 runs Android TV 11 (API 30)
+        minSdk = 28          // Android TV 9
         targetSdk = 35          // keep 35: newer targets add TV restrictions we don't need
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (signing != null) create("own") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
@@ -20,9 +38,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug")
         }
-        debug { signingConfig = signingConfigs.getByName("debug") }
+        debug { signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -31,10 +49,9 @@ android {
     buildFeatures { compose = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.maxParallelForks = 2 }
     }
 }
-
 
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.12.00")

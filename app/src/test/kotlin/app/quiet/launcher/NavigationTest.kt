@@ -87,7 +87,7 @@ class NavigationTest {
 
     @Test fun continueFocusFollowsTheItemWhenTheListResorts() {
         m.dispatch(Dpad.Down)
-        repeat(2) { m.dispatch(Dpad.Right) } // Salt & Iron
+        repeat(2) { m.dispatch(Dpad.Right) } // Dune: Part Two
         val c = Fixtures.cont
         m.continueWatching.value = listOf(c[2], c[0], c[1], c[3]) // resumed and back: now the newest
         assertEquals(0, m.home.focusedContIndex())
@@ -102,7 +102,7 @@ class NavigationTest {
             addIntentFilterForActivity(launcher, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
         }
         val resume = Intent(Intent.ACTION_VIEW, Uri.parse("nflx://watch/1")).setPackage("pkg.netflix")
-        m.continueWatching.value = listOf(Fixtures.cont[0].copy(intent = resume))
+        m.continueWatching.value = listOf(Fixtures.cont[0].copy(packageName = "pkg.netflix", intent = resume))
         m.dispatch(Dpad.Down); m.dispatch(Dpad.Ok)
         assertEquals("nflx://watch/1", shadowOf(app).nextStartedActivity.dataString)
         // The app no longer takes the item's intent: open the app instead.
@@ -165,7 +165,7 @@ class NavigationTest {
         assertEquals(listOf(favs[0], favs[1], favs[3], favs[2]), m.prefs.settings.value.favourites)
     }
 
-    /** Hold OK in Apps on the only app on Home, as you would. */
+    /** Hold OK in Apps on the only app on Home, as a user would. */
     private fun removeTheLastFavourite(index: Int) {
         m.prefs.update { it.copy(favourites = listOf(m.apps.apps.value[index].packageName)) }
         m.go(Screen.Apps)

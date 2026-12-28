@@ -5,10 +5,13 @@ import app.quiet.launcher.data.WEATHER_MAX_AGE_MS
 import app.quiet.launcher.data.Weather
 import app.quiet.launcher.data.degrees
 import app.quiet.launcher.data.forecastUrl
+import app.quiet.launcher.data.geocodeUrl
 import app.quiet.launcher.data.isFresh
+import app.quiet.launcher.data.parseCity
 import app.quiet.launcher.data.parseForecast
 import app.quiet.launcher.data.tonightLow
 import app.quiet.launcher.data.wmoCondition
+import app.quiet.launcher.data.zoneCity
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -98,12 +101,12 @@ class WeatherTest {
                     .put("temperature_2m", JSONArray(h.map { it.second }).put(6, JSONObject.NULL)),
             )
         assertEquals(
-            Weather(temperatureC = 0, condition = "Light snow", city = "Warsaw", tonightLowC = 2, fetchedAtMillis = 42),
+            Weather(temperature = 0, condition = "Light snow", city = "Warsaw", tonightLow = 2, fetchedAtMillis = 42),
             parseForecast(json, "Warsaw", 42),
         )
         // During the day the low is the coming night's.
         json.getJSONObject("current").put("time", at(13))
-        assertEquals(-1, parseForecast(json, "Warsaw", 42).tonightLowC)
+        assertEquals(-1, parseForecast(json, "Warsaw", 42).tonightLow)
     }
 
     @Test(expected = JSONException::class) fun incompleteAnswerFails() {
@@ -114,11 +117,26 @@ class WeatherTest {
         val saved = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("pl-PL"))
-            val url = forecastUrl(Place.Warsaw)
+            val url = forecastUrl(Place(52.23, 21.01, "Warsaw"), fahrenheit = false)
             assertTrue(url, url.startsWith("https://api.open-meteo.com/v1/forecast?latitude=52.23&longitude=21.01&"))
             assertTrue(url, "current=temperature_2m,weather_code" in url && "timeformat=unixtime" in url)
+            assertFalse(url, "temperature_unit" in url)
+            assertTrue("temperature_unit=fahrenheit" in forecastUrl(Place(52.23, 21.01, "Warsaw"), fahrenheit = true))
         } finally {
             Locale.setDefault(saved)
         }
+    }
+
+    @Test fun placeFromTheTimeZone() {
+        assertEquals("Warsaw", zoneCity("Europe/Warsaw"))
+        assertEquals("New York", zoneCity("America/New_York"))
+        assertEquals("Buenos Aires", zoneCity("America/Argentina/Buenos_Aires"))
+        assertTrue(geocodeUrl("Kraków & co"), geocodeUrl("Kraków & co").endsWith("&name=Krak%C3%B3w+%26+co"))
+        fun city(zone: String, lat: Double) = JSONObject().put("name", "Warsaw").put("latitude", lat).put("longitude", 21.0).put("timezone", zone)
+        val answer = JSONObject().put("results", JSONArray().put(city("America/Indiana/Indianapolis", 41.2)).put(city("Europe/Warsaw", 52.2)))
+        assertEquals(Place(52.2, 21.0, "Warsaw"), parseCity(answer, "Europe/Warsaw"))
+        assertEquals(Place(41.2, 21.0, "Warsaw"), parseCity(answer, null)) // a CITY from the config: the best match
+        assertEquals(null, parseCity(answer, "Asia/Tokyo"))
+        assertEquals(null, parseCity(JSONObject(), "Etc/UTC")) // nothing found: no weather line
     }
 }

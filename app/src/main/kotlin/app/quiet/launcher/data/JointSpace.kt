@@ -31,10 +31,10 @@ import javax.net.ssl.X509TrustManager
  * Assistant's), put on the TV by `install.sh` as `JOINTSPACE_USER` / `JOINTSPACE_PASSWORD`; without it nothing here
  * sends a request.
  *
- * Quirks of the TV's server: it ties the digest nonce to the TCP connection and gets stuck
- * when clients open many connections, so requests go one at a time over one kept-alive connection (bodies read to the
- * end, never `disconnect()`), the digest challenge is reused, and nothing polls. Some answers aren't JSON ("Ok" pages,
- * empty bodies): those count as `{}`.
+ * Quirks of the TV's server: it ties the digest nonce to the TCP connection and gets stuck when clients open many
+ * connections, so requests go one at a time over one kept-alive connection (bodies read to the end, never
+ * `disconnect()`), the digest challenge is reused, and nothing polls. Some answers aren't JSON ("Ok" pages, empty
+ * bodies): those count as `{}`.
  *
  * The certificate is trusted on first use: its key is pinned in the config store, so running `install.sh` again (which
  * replaces the whole config) is how to trust a new one.
@@ -49,7 +49,7 @@ class JointSpace internal constructor(
     private var challenge: DigestChallenge? = null
     private var nonceCount = 0
 
-    /** True when you provided a login. */
+    /** True when the config has a login. */
     val configured: Boolean get() = login() != null
 
     suspend fun get(path: String): JSONObject = call("GET", path, null)

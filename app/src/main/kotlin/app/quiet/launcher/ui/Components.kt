@@ -61,7 +61,7 @@ fun QText(
 }
 
 /**
- * Sizes a one-line text like CSS `line-height: [lineHeight]` (the reference HTML) where that is below Manrope's own
+ * Sizes a one-line text like CSS `line-height: [lineHeight]` where that is below Manrope's own
  * 1.366: Compose keeps the glyphs inside the box, so take the difference off above and below here instead.
  */
 fun Modifier.cssLineHeight(fontSize: Int, lineHeight: Float): Modifier =
@@ -182,7 +182,7 @@ fun Dot(size: Dp, color: Color, modifier: Modifier = Modifier) {
 /** Filled media glyphs (the only filled icons, DESIGN §5.3). */
 enum class MediaGlyph { Play, Pause, Previous, Next }
 
-/** Drawn from the reference SVGs' 24-unit viewBox (docs/design/reference), so they keep its padding. */
+/** Drawn in a 24-unit view box, padding included. */
 @Composable
 fun MediaIcon(glyph: MediaGlyph, color: Color, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {

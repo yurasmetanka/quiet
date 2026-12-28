@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 
-/* Colour from what's on (DESIGN §8, tokens.json → glow): a soft glow from the bottom edge, tinted by what's focused. */
+/* Colour from what's on (DESIGN §8): a soft glow from the bottom edge, tinted by what's focused. */
 
 const val GLOW_HEIGHT = 680
 /** Focus has to rest this long before the glow changes, so fast scrolling doesn't flicker. */

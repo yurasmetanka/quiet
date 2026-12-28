@@ -15,24 +15,24 @@ import app.quiet.launcher.data.TvOption
 import app.quiet.launcher.data.TvSetting
 import app.quiet.launcher.data.Weather
 
-/** The placeholder content of the design mocks (docs/design/screens). */
+/** What the screenshots show: real apps, shows and songs, on a made-up evening. */
 object Fixtures {
     val appNames = listOf(
         "Apple TV", "BBC iPlayer", "Chrome", "Crunchyroll", "Disney+", "Files", "Google Play Store", "HBO Max",
-        "Jellyfin", "Kodi", "Max", "MUBI", "Netflix", "Plex", "Prime Video", "Settings", "SkyShowtime", "Spotify",
+        "Jellyfin", "Kodi", "MagentaTV", "MUBI", "Netflix", "Plex", "Prime Video", "Settings", "SkyShowtime", "Spotify",
         "Steam Link", "TIDAL", "Twitch", "VLC", "YouTube", "YouTube Music",
     )
     val apps = appNames.map { AppEntry("pkg.${it.lowercase().filter(Char::isLetter)}", it, ComponentName("pkg", "A")) }
-    val favourites = listOf("Netflix", "YouTube", "Plex", "Spotify", "Prime Video", "Max").map { n -> apps.first { it.label == n }.packageName }
+    val favourites = listOf("Netflix", "YouTube", "Plex", "Spotify", "Prime Video", "HBO Max").map { n -> apps.first { it.label == n }.packageName }
 
-    val weather = Weather(3, "Light snow", "Warsaw", -1, System.currentTimeMillis())
+    val weather = Weather(3, "Light snow", "Oslo", -1, System.currentTimeMillis())
     val cont = listOf(
-        ContinueItem("The Long Winter", "23 min left · Netflix · S2 E4", 0.6f, "pkg.netflix", null),
-        ContinueItem("Northern Line", "38 min left · Max · S1 E7", 0.35f, "pkg.max", null),
-        ContinueItem("Salt & Iron", "21 min left · Prime Video · Film", 0.8f, "pkg.primevideo", null),
-        ContinueItem("Halcyon", "48 min left · Plex · S3 E1", 0.15f, "pkg.plex", null),
+        ContinueItem("Severance", "23 min left · Apple TV · S2 E4", 0.55f, "pkg.appletv", null),
+        ContinueItem("Stranger Things", "48 min left · Netflix · S4 E1", 0.35f, "pkg.netflix", null),
+        ContinueItem("Dune: Part Two", "1 h 12 min left · HBO Max · Film", 0.57f, "pkg.hbomax", null),
+        ContinueItem("A Cabin, Built by Hand", "9 min left · YouTube", 0.7f, "pkg.youtube", null),
     )
-    val playing = NowPlaying("Spotify", "Ashen Light", "Vesper Hall", true, 108_000, 252_000)
+    val playing = NowPlaying("Spotify", "Nightcall", "Kavinsky", true, 108_000, 258_000)
 
     private fun options(vararg labels: String) = labels.map { TvOption(it, emptyList()) }
     val tv = mapOf(
@@ -51,7 +51,7 @@ object Fixtures {
         TvInput("hdmi3", "HDMI 3", "HDMI 3", InputStatus.Empty),
     )
 
-    /** The mock's Living room: a dimmable light at 40%, an on/off lamp, a heater at 21°, three scenes. */
+    /** A living room: a dimmable light at 40%, an on/off lamp, a heater at 21°, three scenes. */
     val room = Room(
         listOf(
             HaEntity("light.ceiling", "Ceiling lights", "on", brightness = 102, dimmable = true),
@@ -64,16 +64,16 @@ object Fixtures {
         insideC = 21.2,
     )
 
-    /** Colour from what's on: banners and the album in the mock's colours (tokens.json → glow → dark examples). */
+    /** Colour from what's on: the main colour of each app's banner, and of the album. */
     val bannerColours = mapOf(
-        "pkg.netflix" to 0xFFA02028.toInt(), // netflixRed
-        "pkg.plex" to 0xFFCC8C28.toInt(), // plexAmber
+        "pkg.netflix" to 0xFFA02028.toInt(),
+        "pkg.plex" to 0xFFCC8C28.toInt(),
         "pkg.youtube" to 0xFFD02424.toInt(),
         "pkg.spotify" to 0xFF1DB954.toInt(),
         "pkg.primevideo" to 0xFF1A98FF.toInt(),
-        "pkg.max" to 0xFF4A2CF5.toInt(),
+        "pkg.hbomax" to 0xFF4A2CF5.toInt(),
     )
-    const val ALBUM_VIOLET = 0xFF7048A0.toInt() // albumViolet
+    const val ALBUM_VIOLET = 0xFF7048A0.toInt()
 
     /** A small bitmap of one colour, as art. */
     fun art(rgb: Int): Bitmap = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888).apply { eraseColor(rgb) }

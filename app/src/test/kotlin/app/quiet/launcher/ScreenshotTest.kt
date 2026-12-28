@@ -1,6 +1,7 @@
 package app.quiet.launcher
 
-import android.view.KeyEvent
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -12,8 +13,10 @@ import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.ThemeMode
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.QuietRoot
+import app.quiet.launcher.ui.wallClock
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.MainScope
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,17 +24,21 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
- * Renders every screen at 1920x1080 into app/build/outputs/roborazzi/ so it can be compared side by side with
- * docs/design/screens/. Run: ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'
+ * Renders every screen at 1920x1080 into app/build/outputs/roborazzi/. tools/screenshots.sh runs this and puts the
+ * README's ones in docs/screenshots/.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w960dp-h540dp-land-xhdpi", sdk = [35])
 class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
+
+    @After fun realTime() { wallClock = System::currentTimeMillis }
 
     /** The model of the last [shoot], for checks after the picture. */
     private lateinit var shot: LauncherModel
@@ -41,7 +48,11 @@ class ScreenshotTest {
 
     /** [keys] are pressed after the screen is drawn, as on the TV, so the drawn focus must follow them. */
     private fun shoot(name: String, theme: ThemeMode, keys: List<Dpad>, setup: (LauncherModel) -> Unit = {}) {
-        val m = LauncherModel(ApplicationProvider.getApplicationContext(), MainScope())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+        val evening = LocalDateTime.of(2026, 11, 28, 20, 47).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        wallClock = { evening }
+        val m = LauncherModel(context, MainScope())
         shot = m
         Fixtures.fill(m)
         m.prefs.update { it.copy(theme = theme) }
@@ -59,7 +70,7 @@ class ScreenshotTest {
 
     @Test fun darkHome() = shoot("dark-home", ThemeMode.Dark)
     @Test fun lightHome() = shoot("light-home", ThemeMode.Light)
-    /** Not in the mocks: focus on Continue watching (DESIGN §6.1: as on the Apps grid). */
+    /** Focus on Continue watching (DESIGN §6.1: as on the Apps grid). */
     @Test fun darkHomeContinueFocused() {
         shoot("dark-home-continue-focused", ThemeMode.Dark, keys = listOf(Dpad.Down, Dpad.Right, Dpad.Right))
         // Keys pressed while Home is on screen move the drawn focus too (it once stayed on the first item).
@@ -73,7 +84,7 @@ class ScreenshotTest {
         it.dispatch(Dpad.Down)
         repeat(5) { _ -> it.dispatch(Dpad.Right) }
     }
-    /** Not in the mocks: every favourite removed, so the row is hidden and focus is on Continue watching (DESIGN §10). */
+    /** Every favourite removed, so the row is hidden and focus is on Continue watching (DESIGN §10). */
     @Test fun darkHomeNoFavourites() {
         shoot("dark-home-no-favourites", ThemeMode.Dark)
         rule.onNodeWithText("Favourites", ignoreCase = true).assertExists()
@@ -88,7 +99,7 @@ class ScreenshotTest {
     @Test fun lightHomeMoving() = shoot("light-home-moving", ThemeMode.Light, keys = listOf(Dpad.Right, Dpad.LongOk, Dpad.Right))
 
     @Test fun darkApps() = shoot("dark-apps", ThemeMode.Dark) { it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12 }
-    /** Not in the mocks: nothing pinned, so the first 5 apps are on Home and carry the dot (DESIGN §10). */
+    /** Nothing pinned, so the first 5 apps are on Home and carry the dot (DESIGN §10). */
     @Test fun darkAppsNothingPinned() = shoot("dark-apps-nothing-pinned", ThemeMode.Dark) {
         it.prefs.update { s -> s.copy(favourites = null) }; it.dispatch(Dpad.Down); it.dispatch(Dpad.Down); it.appsScreen.index = 12
     }
@@ -103,7 +114,7 @@ class ScreenshotTest {
     @Test fun lightControlsSound() = shoot("light-controls-sound-picture", ThemeMode.Light) { controls(it, "sound") }
     @Test fun darkControlsWatchFrom() = shoot("dark-controls-watch-from", ThemeMode.Dark) { controls(it, "inputs") }
     @Test fun lightControlsWatchFrom() = shoot("light-controls-watch-from", ThemeMode.Light) { controls(it, "inputs") }
-    /** Not drawn in the design (§6.2.1): the Picture mode picker, scrolled to keep the current style in view. */
+    /** The Picture mode picker (DESIGN §6.2.1), scrolled to keep the current style in view. */
     @Test fun darkPicturePicker() = shoot("dark-controls-picture-picker", ThemeMode.Dark) {
         controls(it, "sound"); it.dispatch(Dpad.Right); it.dispatch(Dpad.Down); it.dispatch(Dpad.Ok)
     }
@@ -113,7 +124,7 @@ class ScreenshotTest {
         m.controls.catIndex = m.controls.categories().indexOfFirst { c -> c.id == category }
     }
 
-    // Living room as in the mocks (category focused), then focus inside: the slider and a scene (not drawn in the mocks).
+    // Living room with the category focused, then focus inside: the slider, the stepper and a scene.
     @Test fun darkControlsLivingRoom() {
         shoot("dark-controls-living-room", ThemeMode.Dark, ::livingRoom)
         assertTrue(shot.livingRoomShown.value) // Home Assistant is asked only while it's on screen
@@ -138,7 +149,7 @@ class ScreenshotTest {
     }
     @Test fun darkControlsNowPlaying() = shoot("dark-controls-now-playing", ThemeMode.Dark, ::nowPlaying)
     @Test fun lightControlsNowPlaying() = shoot("light-controls-now-playing", ThemeMode.Light, ::nowPlaying)
-    /** Not in the mocks: focus on the pause button (DESIGN §5.4 slab). */
+    /** Focus on the pause button (DESIGN §5.4 slab). */
     @Test fun darkControlsNowPlayingFocused() = shoot("dark-controls-now-playing-focused", ThemeMode.Dark) { nowPlaying(it); it.dispatch(Dpad.Right) }
     @Test fun lightControlsNowPlayingFocused() = shoot("light-controls-now-playing-focused", ThemeMode.Light) { nowPlaying(it); it.dispatch(Dpad.Right) }
     /** DESIGN §10 "No media session"; and without listener access, with the install.sh hint. */
@@ -147,7 +158,7 @@ class ScreenshotTest {
         it.nowPlaying.value = null; it.mediaAccess.value = false; nowPlaying(it)
     }
 
-    /** Colour from what's on (DESIGN §8), with banners and the album in the mock's colours. */
+    /** Colour from what's on (DESIGN §8), with banners and an album of one colour. */
     private fun colour(m: LauncherModel) {
         m.prefs.update { it.copy(colourFromWhatsOn = true) }
         m.glow.work = EmptyCoroutineContext
@@ -165,6 +176,4 @@ class ScreenshotTest {
     @Test fun lightColourApps() = shoot("light-colour-apps", ThemeMode.Light, ::colourApps)
     @Test fun darkColourControlsAppearance() = shoot("dark-colour-controls-appearance", ThemeMode.Dark, ::colourAppearance)
     @Test fun lightColourControlsAppearance() = shoot("light-colour-controls-appearance", ThemeMode.Light, ::colourAppearance)
-
-    @Suppress("unused") private val keep = KeyEvent.KEYCODE_DPAD_UP
 }

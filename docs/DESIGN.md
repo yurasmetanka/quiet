@@ -1,12 +1,12 @@
-# Quiet launcher: design spec
+# Quiet: design spec
 
-A replacement home screen for an Android TV with an OLED panel. This file says **what to build and how it should look and behave**. `CONTEXT.md` covers your setup, the reasons behind the decisions, and what still needs checking on the real TV.
+How Quiet looks and behaves, and the rules behind it. The code refers to these sections as "DESIGN §x".
 
-- Pictures of every screen: `screens/`. They're the source of truth for the look.
-- Static HTML of every screen: `reference/`. Open one in a browser and inspect it for exact values.
-- Every colour, type size, spacing value and timing: `tokens.json`.
+- Every screen, rendered from the code: [screenshots/](screenshots/). `tools/screenshots.sh` makes them again.
+- Every colour, type size, spacing value and timing: [Theme.kt](../app/src/main/kotlin/app/quiet/launcher/ui/Theme.kt).
 
-> Units: all sizes are **px on a 1920×1080 canvas**. Most 1080p Android TV UIs run at density 2.0 (960×540 dp), so on those you divide by 2 for dp/sp. Check the TV's real density before converting.
+> Units: all sizes are **px on a 1920×1080 canvas**. The app scales that canvas to the TV, so in code `1.dp` is one
+> of these px (`QuietCanvas`) and the numbers here can be used as they are.
 
 ---
 
@@ -17,7 +17,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
 ## 2. Principles (use these when the spec doesn't cover something)
 
 1. **One kind of thing per screen.** Home is for launching and resuming, Controls for TV and home settings, Apps for the full list. Don't mix them.
-2. **Type, not tiles.** Apps and content are words, not icons or cards. You rejected tiles explicitly.
+2. **Type, not tiles.** Apps and content are words, not icons or cards.
 3. **One focus language.** On Home and Apps the focused item is bright and underlined in the accent colour. In Controls the focused item is a solid "slab". Nothing else on screen may look like either one (see §5.4).
 4. **OLED first.** True black in Dark. No large bright areas, and nothing bright that stays still for long. The screen dims itself when nobody is using it (§9).
 5. **Calm.** No ads, no recommendations, no auto-playing previews, no badges. Hide a section when it's empty rather than showing a placeholder.
@@ -72,7 +72,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
 
 ### 5.1 Colour
 
-The full list is in `tokens.json → color.dark / color.light`. What each colour is for:
+The values are in `DarkColors` and `LightColors`. What each colour is for:
 
 | Token | Used for |
 |---|---|
@@ -90,7 +90,7 @@ Contrast has been checked: secondary text on the background is about 6.2:1 in Da
 
 ### 5.2 Type
 
-Manrope throughout. Bundle the font (OFL license). The full scale is in `tokens.json → type`; the most important sizes:
+Manrope throughout. Bundle the font (OFL license). The full scale is `Type`; the most important sizes:
 
 - Clock: 248 / weight 200 / tracking −0.045em / tabular numerals.
 - Favourites: 46 / 300; the focused one is 76 / 500.
@@ -110,7 +110,7 @@ Outline icons with a 1.6–1.8 px stroke (any outline icon set will do), drawn i
 
 ## 6. Screens
 
-### 6.1 Home — `screens/dark-home.png`, `screens/light-home.png`
+### 6.1 Home
 
 | Element | Spec |
 |---|---|
@@ -124,9 +124,9 @@ Outline icons with a 1.6–1.8 px stroke (any outline icon set will do), drawn i
 | Footer, left | Hint "All apps" with a down-chevron (same style as the header hint). |
 | Footer, right (mini player) | Two right-aligned lines: "SPOTIFY" (the source app name, 16 / 500 uppercase, `text.secondary`), then "Track — Artist" (24 px, track in `text.primary`, artist in `text.secondary`). Then a 52 px round pause/play button with a 1 px `line.border` outline. Hidden when no media session is active. |
 
-Focus on Continue watching uses the same treatment as favourites: title in `text.strong` / 500 with a 44×3 accent underline under the title. It isn't drawn; mirror the Apps grid.
+Focus on Continue watching uses the same treatment as favourites: title in `text.strong` / 500 with a 44×3 accent underline under the title. It mirrors the Apps grid.
 
-### 6.2 Controls — `screens/*-controls-*.png`
+### 6.2 Controls
 
 The layout is a list on the left and details on the right.
 
@@ -150,21 +150,21 @@ The layout is a list on the left and details on the right.
 | Stepper row | Label, then − and + round buttons (50 px, 1 px `line.border`) around a value (28 px, centred, 70 px wide). ← → step by 0.5°. |
 | Pills row | "Scenes" label (22 px, `text.secondary`), then pills: 58 px tall, padding 0 26, fully rounded, 1 px `line.border`, 23 px text. Each one is focusable. |
 
-**Focused detail row** (not drawn): a slab behind the whole row, extended 20 px past the row on both sides, radius 16. Text uses `focus.text`. The hairline under a focused row is hidden. A switch inside a focused row keeps its own colours.
+**Focused detail row**: a slab behind the whole row, extended 20 px past the row on both sides, radius 16. Text uses `focus.text`. The hairline under a focused row is hidden. A switch inside a focused row keeps its own colours.
 
 **Categories and their rows:**
 
 1. **Sound & picture.** Sound output (value, e.g. "Soundbar") · Picture mode ("Filmmaker") · Sleep timer ("Off") · Wi-Fi (network name) · Turn screen off ("Music keeps playing", which starts the screen-off overlay in §9).
-2. **Watch from** (the TV's inputs). One two-line row per HDMI input: the name (the device's name, or a name the user gave it) with the port underneath ("HDMI 1"). Status on the right: "Ready" in `accent` with a 9 px dot when there's a signal, "No signal" in `text.secondary` otherwise. An empty port shows "HDMI 3 / Nothing plugged in" in `text.secondary` with "Name it" on the right. **OK switches the TV to that input.**
-3. **Living room** (smart home). Example rows: Ceiling lights (slider) · Desk lamp (toggle) · Heater (stepper) · Scenes (pills). The sub-line under the title shows the indoor temperature if available. The actual device list comes from the smart-home backend (see CONTEXT).
+2. **Watch from** (the TV's inputs). One two-line row per HDMI input: the name (the device's name, or a name the user gave it) with the port underneath ("HDMI 1"). Status on the right: "Ready" in `accent` with a 9 px dot when there's a signal, "No signal" in `text.secondary` otherwise. An empty port shows "HDMI 3 / Nothing plugged in" in `text.secondary`. **OK switches the TV to that input.**
+3. **Living room** (smart home). Example rows: Ceiling lights (slider) · Desk lamp (toggle) · Heater (stepper) · Scenes (pills). The sub-line under the title shows the indoor temperature if available. The device list comes from Home Assistant.
 4. **Now playing.** Title 64 / 300 `text.strong`, artist 30 / 300 `text.secondary`. 40 px below, a progress bar: 4 px, track `line.border`, fill `text.primary`, with times on each side (21 px, tabular). 36 px below that, previous / pause / next as 68 px round outline buttons. The description line under the heading is the source app name. Note this progress bar is a media scrubber, not a short line under text, so it doesn't clash with the focus underline.
 5. **Appearance.** Theme (value: Light / Dark / Automatic) · Colour from what's on (toggle) · Dim when idle (value: Off / 1 / 2 / 5 / 10 min, default 2).
 
-#### 6.2.1 Pickers (not drawn)
+#### 6.2.1 Pickers
 
 When OK is pressed on a value row, swap the detail panel's rows for that row's options. Each option is a row with a check mark on the right of the current one. OK picks it and returns; Back returns without changing anything. Use the same row style. Don't use dialogs or pop-ups.
 
-### 6.3 Apps — `screens/dark-apps.png`, `screens/light-apps.png`
+### 6.3 Apps
 
 | Element | Spec |
 |---|---|
@@ -197,9 +197,8 @@ A 22 px chevron, a 10 px gap, then 22 px text in `text.secondary`. They tell you
 - **X:** roughly under the focused item (clamped to 15–85%). On Controls use 72%, on the right side.
 - **Extracting the colour:** take a vibrant or dominant colour from the image, then clamp it per theme:
   - **Dark:** saturation ≥ 45%, lightness 30–45%, peak alpha 0.32.
-  - **Light:** saturation ≥ 60%, lightness 72–82%, peak alpha 0.50. Light-theme glows must be **light and saturated, never dark**, or the grey text over them stops being readable. This was a real problem in an earlier round.
+  - **Light:** saturation ≥ 60%, lightness 72–82%, peak alpha 0.50. Light-theme glows must be **light and saturated, never dark**, or the grey text over them stops being readable.
 - **Change:** a 600 ms crossfade, starting 250 ms after focus stops moving, so fast scrolling doesn't flicker.
-- The mock colours are in `tokens.json → glow`: red for Netflix on Home, violet for the album on Controls, amber for Plex on Apps.
 
 ## 9. OLED behaviour (requirements, not nice-to-haves)
 
@@ -209,7 +208,7 @@ A 22 px chevron, a 10 px gap, then 22 px text in `text.secondary`. They tell you
 4. **Don't stop the system screensaver or sleep.** Don't keep the screen awake from the launcher.
 5. **Pixel shift:** move the whole UI by up to ±4 px every 3–5 minutes, slowly (2 s ease). It should be invisible in normal use.
 6. **No still, bright elements.** The clock is the biggest risk, which is why it's thin (weight 200) and in `text.primary`, not pure white.
-7. **Theme → Automatic:** light during the day, dark from local sunset to sunrise (using the device location or the time zone's city). The change is a 1 s crossfade.
+7. **Theme → Automatic:** light during the day, dark from local sunset to sunrise (using the configured city, the device location or the time zone's city). The change is a 1 s crossfade.
 8. **Light theme is "paper" (#E7E3DA), not white**, to keep overall brightness and panel wear down.
 
 ## 10. Empty states and edge cases
@@ -234,7 +233,3 @@ A 22 px chevron, a 10 px gap, then 22 px text in `text.secondary`. They tell you
 - Announce category and screen changes for TalkBack ("Controls, Living room").
 - Text contrast should be 4.5:1 or above, including over the glow (§8).
 - Pointer remotes: every focusable thing should also respond to hover and click, and the edge hints should act as buttons.
-
-## 12. Content in the mocks
-
-Every name, time and number in the screens is placeholder: the shows, "Vesper Hall", "Home_5G", the weather, the 24 apps. Real data comes from the system and the integrations (see CONTEXT.md).

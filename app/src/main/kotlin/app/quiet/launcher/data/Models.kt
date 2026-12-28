@@ -8,12 +8,12 @@ import android.graphics.Bitmap
  * that part of the UI (DESIGN §10: hide a section rather than show a placeholder).
  */
 
-/** Home's weather line (DESIGN §6.1). Hidden when null or older than 3 h. */
+/** Home's weather line (DESIGN §6.1), in the TV's temperature unit. Hidden when null or older than 3 h. */
 data class Weather(
-    val temperatureC: Int,
+    val temperature: Int,
     val condition: String,
     val city: String,
-    val tonightLowC: Int,
+    val tonightLow: Int,
     val fetchedAtMillis: Long,
 )
 

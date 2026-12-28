@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.map
 
 /*
  * Continue watching (DESIGN §6.1) from Android TV's Watch Next table: the rows apps write for the stock launcher's
- * "Play Next" row. Why this works for a sideloaded launcher, and its limits: docs/continue-watching.md.
+ * "Play Next" row. READ_TV_LISTINGS is a runtime permission, so `pm grant` can give it to a sideloaded
+ * app; with it the TvProvider also returns other apps' rows, unless an app marked its own `searchable = 0`.
  * A server-backed source later (Plex, Jellyfin) is another Flow<List<ContinueItem>> merged in LauncherModel.start().
  */
 

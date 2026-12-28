@@ -13,9 +13,9 @@ import java.io.InputStream
 import kotlin.concurrent.thread
 
 /**
- * your local config (Home Assistant URL and token, the TV API login), kept in the private SharedPreferences
- * [SECRETS]. Features read it with [secret] each time they use it, not once at start (a re-run of install.sh replaces
- * it while Quiet runs); a missing value means you hasn't provided it.
+ * Your local config (Home Assistant URL and token, the TV API login, the weather's city), kept in the private
+ * SharedPreferences [SECRETS]. Features read it with [secret] each time they use it, not once at start (a re-run of install.sh replaces
+ * it while Quiet runs); a missing value means you haven't provided it.
  *
  * `./install.sh` streams the KEY=VALUE lines of the `.env` files in `~/.config/quiet/` over ADB:
  * `adb shell content write --uri content://app.quiet.launcher.config < lines`, ending with a `#push <id>` line. The

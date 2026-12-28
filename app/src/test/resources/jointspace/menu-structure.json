@@ -1,0 +1,274 @@
+{
+ "node": {
+  "node_id": 100,
+  "type": "PARENT_NODE",
+  "context": "Setup_Menu",
+  "string_id": "org.droidtv.ui.strings.R.string.MAIN_VB_SETUP",
+  "data": {
+   "nodes": [
+    {
+     "node_id": 200,
+     "type": "PARENT_NODE",
+     "context": "picture",
+     "string_id": "org.droidtv.ui.strings.R.string.MAIN_PICTURE",
+     "data": {
+      "nodes": [
+       {
+        "node_id": 201,
+        "type": "LIST_NODE",
+        "context": "picture_style",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_PICTURE_STYLE",
+        "data": {
+         "enums": [
+          {
+           "enum_id": 23,
+           "string_id": "org.droidtv.ui.strings.R.string.MISC_AI"
+          },
+          {
+           "enum_id": 1,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_PERSONAL"
+          },
+          {
+           "enum_id": 2,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_VIVID"
+          },
+          {
+           "enum_id": 3,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_NATURAL"
+          },
+          {
+           "enum_id": 4,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_STANDARD"
+          },
+          {
+           "enum_id": 5,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_MOVIE"
+          },
+          {
+           "enum_id": 6,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_GAME"
+          },
+          {
+           "enum_id": 14,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_MONITOR"
+          },
+          {
+           "enum_id": 24,
+           "string_id": "org.droidtv.ui.strings.R.string.MISC_HDR_AI"
+          },
+          {
+           "enum_id": 13,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_PERSONAL"
+          },
+          {
+           "enum_id": 9,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_VIVID"
+          },
+          {
+           "enum_id": 20,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_DOLBY_VISION_BRIGHT"
+          },
+          {
+           "enum_id": 21,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_DOLBY_VISION_DARK"
+          },
+          {
+           "enum_id": 10,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_NATURAL"
+          },
+          {
+           "enum_id": 11,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_MOVIE"
+          },
+          {
+           "enum_id": 12,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_HDR_GAME"
+          },
+          {
+           "enum_id": 7,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_ISF_DAY"
+          },
+          {
+           "enum_id": 8,
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_ISF_NIGHT"
+          }
+         ]
+        }
+       },
+       {
+        "node_id": 202,
+        "type": "SLIDER_NODE",
+        "context": "contrast",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_CONTRAST",
+        "data": {
+         "slider_data": {
+          "min": 0,
+          "max": 100,
+          "step_size": 1
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "node_id": 300,
+     "type": "PARENT_NODE",
+     "context": "sound",
+     "string_id": "org.droidtv.ui.strings.R.string.MAIN_SOUND",
+     "data": {
+      "nodes": [
+       {
+        "node_id": 301,
+        "type": "LIST_NODE",
+        "context": "sound_style",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_SOUND_STYLE",
+        "data": {}
+       },
+       {
+        "node_id": 310,
+        "type": "PARENT_NODE",
+        "context": "advanced_sound",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_ADVANCED_SOUND",
+        "data": {
+         "nodes": [
+          {
+           "node_id": 311,
+           "type": "LIST_NODE",
+           "context": "tv_speakers",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_AUDIO_OUT",
+           "data": {}
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "node_id": 400,
+     "type": "PARENT_NODE",
+     "context": "ambilight",
+     "string_id": "org.droidtv.ui.strings.R.string.MISC_AMBILIGHT",
+     "data": {
+      "nodes": [
+       {
+        "node_id": 410,
+        "type": "PARENT_NODE",
+        "context": "ambilight_style",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_STYLE",
+        "data": {
+         "nodes": [
+          {
+           "node_id": 411,
+           "type": "PARENT_NODE",
+           "context": "ambilight_off",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_STYLE_OFF",
+           "data": {}
+          },
+          {
+           "node_id": 412,
+           "type": "LIST_NODE",
+           "context": "ambilight_follow_video",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_FOLLOW_VIDEO",
+           "data": {
+            "enums": [
+             {
+              "enum_id": 1,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_STANDARD"
+             },
+             {
+              "enum_id": 2,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_NATURAL"
+             },
+             {
+              "enum_id": 3,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_SPORTS"
+             },
+             {
+              "enum_id": 4,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_VIVID"
+             },
+             {
+              "enum_id": 5,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_GAME"
+             }
+            ]
+           }
+          },
+          {
+           "node_id": 413,
+           "type": "LIST_NODE",
+           "context": "ambilight_follow_audio",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_FOLLOW_AUDIO",
+           "data": {
+            "enums": [
+             {
+              "enum_id": 101,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_FOLLOW_AUDIO_STYLE_1"
+             },
+             {
+              "enum_id": 103,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_FOLLOW_AUDIO_STYLE_3"
+             }
+            ]
+           }
+          },
+          {
+           "node_id": 414,
+           "type": "LIST_NODE",
+           "context": "ambilight_lounge_light",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_AMBILIGHT_FOLLOW_COLOUR_2K20",
+           "data": {
+            "enums": [
+             {
+              "enum_id": 201,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_LOUNGE_LIGHT_MODE_2"
+             },
+             {
+              "enum_id": 202,
+              "string_id": "org.droidtv.ui.strings.R.string.MAIN_LOUNGE_LIGHT_MODE_3"
+             }
+            ]
+           }
+          },
+          {
+           "node_id": 415,
+           "type": "PARENT_NODE",
+           "context": "ambilight_follow_flag",
+           "string_id": "org.droidtv.ui.strings.R.string.MAIN_FOLLOW_FLAG",
+           "data": {}
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "node_id": 500,
+     "type": "PARENT_NODE",
+     "context": "clock",
+     "string_id": "org.droidtv.ui.strings.R.string.MAIN_CLOCK",
+     "data": {
+      "nodes": [
+       {
+        "node_id": 501,
+        "type": "SLIDER_NODE",
+        "context": "sleeptimer",
+        "string_id": "org.droidtv.ui.strings.R.string.MAIN_SLEEPTIMER",
+        "data": {
+         "slider_data": {
+          "min": 0,
+          "max": 180,
+          "step_size": 5
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

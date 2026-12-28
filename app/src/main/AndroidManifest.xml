@@ -7,7 +7,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Weather and the Automatic theme use the TV's last known location only if this is already granted
-         (e.g. `pm grant`); the app never asks. Otherwise: Warsaw. -->
+         (e.g. `pm grant`); the app never asks. Otherwise: the city of the TV's time zone. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Sound & picture › Wi-Fi: Android only names the network to apps with precise location, granted by
          install.sh (`pm grant`); without it the row says "Connected". -->
@@ -17,7 +17,7 @@
     <!-- See every launchable app (a launcher's whole job). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- Continue watching: lets the TvProvider show us other apps' Watch Next rows (docs/continue-watching.md).
+    <!-- Continue watching: lets the TvProvider show us other apps' Watch Next rows (data/ContinueWatching.kt).
          A runtime permission the app never asks for: install.sh grants it (pm grant). -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
 
@@ -27,7 +27,7 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:label="@string/app_name"
-        android:icon="@drawable/banner"
+        android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:supportsRtl="false"
         android:theme="@style/Theme.Quiet">
@@ -65,7 +65,7 @@
             </intent-filter>
         </service>
 
-        <!-- your config from ./install.sh (adb shell content write). DUMP is held only by the ADB shell
+        <!-- Your config from ./install.sh (adb shell content write). DUMP is held only by the ADB shell
              and the system, and the provider also checks for the shell's uid: no app on the TV can get in. -->
         <provider
             android:name=".ConfigProvider"

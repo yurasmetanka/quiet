@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.LocationManager
+import androidx.core.text.util.LocalePreferences
+import app.quiet.launcher.ConfigProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,6 +20,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLEncoder
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Locale
@@ -25,12 +28,7 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /** Where the weather and the sun times are for. */
-data class Place(val lat: Double, val lon: Double, val city: String) {
-    companion object {
-        /** your city, used when the TV has no location (CONTEXT.md). */
-        val Warsaw = Place(52.23, 21.01, "Warsaw")
-    }
-}
+data class Place(val lat: Double, val lon: Double, val city: String)
 
 /** The weather line is hidden once the data is this old (DESIGN §10). */
 const val WEATHER_MAX_AGE_MS = 3 * 3600_000L
@@ -40,15 +38,20 @@ private const val RETRY_MS = 5 * 60_000L
 fun Weather.isFresh(now: Long): Boolean = now - fetchedAtMillis < WEATHER_MAX_AGE_MS
 
 /** "3°", "−1°": with a real minus sign, as in the design. */
-fun degrees(c: Int): String = if (c < 0) "\u2212${-c}°" else "$c°"
+fun degrees(t: Int): String = if (t < 0) "\u2212${-t}°" else "$t°"
 
 /**
- * Weather from Open-Meteo (free, no key) for the TV's last known location when the app may already read it (it never
- * asks), else Warsaw. Plain HttpURLConnection + org.json.
+ * Weather from Open-Meteo (free, no key). The place is, in order: `CITY` from the config, the TV's last known location
+ * when the app may already read it (it never asks), the main city of the TV's time zone. Plain HttpURLConnection +
+ * org.json.
  */
 class WeatherRepository(private val context: Context) {
-    private val _place = MutableStateFlow(Place.Warsaw)
-    val place: StateFlow<Place> = _place.asStateFlow()
+    private val _place = MutableStateFlow<Place?>(null)
+    /** Null until the first successful look-up. */
+    val place: StateFlow<Place?> = _place.asStateFlow()
+
+    /** Cities already looked up, by [geocodeUrl]. */
+    private val cities = HashMap<String, Place>()
 
     /** Keeps [into] fresh until cancelled: every 30 min, retrying sooner after a failure (no network yet after boot). */
     suspend fun keepFresh(into: MutableStateFlow<Weather?>) {
@@ -70,9 +73,21 @@ class WeatherRepository(private val context: Context) {
     }
 
     private suspend fun fetch(): Weather = withContext(Dispatchers.IO) {
-        val p = deviceLocation() ?: Place.Warsaw
+        val p = locate()
         _place.value = p
-        parseForecast(JSONObject(get(forecastUrl(p))), p.city, System.currentTimeMillis())
+        val fahrenheit = LocalePreferences.getTemperatureUnit() == LocalePreferences.TemperatureUnit.FAHRENHEIT
+        parseForecast(JSONObject(get(forecastUrl(p, fahrenheit))), p.city, System.currentTimeMillis())
+    }
+
+    private fun locate(): Place {
+        ConfigProvider.secret(context, "CITY")?.let { return city(it, zone = null) }
+        val zone = TimeZone.getDefault().id
+        return deviceLocation() ?: city(zoneCity(zone), zone)
+    }
+
+    private fun city(name: String, zone: String?): Place {
+        val url = geocodeUrl(name)
+        return cities.getOrPut(url) { parseCity(JSONObject(get(url)), zone) ?: throw IOException("no such city: $name") }
     }
 
     /** The TV's last known location, only if location is already allowed for this app. Null on most TVs. */
@@ -84,16 +99,13 @@ class WeatherRepository(private val context: Context) {
         val loc = lm.getProviders(true)
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time } ?: return null
-        return Place(loc.latitude, loc.longitude, cityAt(loc.latitude, loc.longitude) ?: timeZoneCity())
+        return Place(loc.latitude, loc.longitude, cityAt(loc.latitude, loc.longitude) ?: zoneCity(TimeZone.getDefault().id))
     }
 
     @Suppress("DEPRECATION") // the callback version needs API 33
     private fun cityAt(lat: Double, lon: Double): String? = if (!Geocoder.isPresent()) null else runCatching {
         Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()?.locality
     }.getOrNull()?.takeIf { it.isNotBlank() }
-
-    /** "Europe/Warsaw" -> "Warsaw". */
-    private fun timeZoneCity() = TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' ')
 
     private fun get(url: String): String {
         val c = URI(url).toURL().openConnection() as HttpURLConnection
@@ -108,13 +120,30 @@ class WeatherRepository(private val context: Context) {
     }
 }
 
+/** "America/New_York" -> "New York". */
+internal fun zoneCity(zone: String): String = zone.substringAfterLast('/').replace('_', ' ')
+
+internal fun geocodeUrl(city: String): String =
+    "https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=" + URLEncoder.encode(city, "UTF-8")
+
+/**
+ * Reads Open-Meteo's answer to [geocodeUrl]: the best match, or with a [zone] the best match in that time zone (there's
+ * a Warsaw in Indiana too). Null when there is none.
+ */
+internal fun parseCity(json: JSONObject, zone: String?): Place? {
+    val results = json.optJSONArray("results") ?: return null
+    return (0 until results.length()).map { results.getJSONObject(it) }
+        .firstOrNull { zone == null || it.optString("timezone") == zone }
+        ?.let { Place(it.getDouble("latitude"), it.getDouble("longitude"), it.getString("name")) }
+}
+
 /** Current temperature and weather code, plus 2 days of hourly temperatures for tonight's low. Times in unix seconds. */
-internal fun forecastUrl(p: Place): String = String.format(
+internal fun forecastUrl(p: Place, fahrenheit: Boolean): String = String.format(
     Locale.US,
     "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
         "&current=temperature_2m,weather_code&hourly=temperature_2m&forecast_days=2&timezone=auto&timeformat=unixtime",
     p.lat, p.lon,
-)
+) + if (fahrenheit) "&temperature_unit=fahrenheit" else ""
 
 /** Reads Open-Meteo's answer to [forecastUrl]. Throws when something the weather line shows is missing. */
 internal fun parseForecast(json: JSONObject, city: String, fetchedAt: Long): Weather {
@@ -128,16 +157,16 @@ internal fun parseForecast(json: JSONObject, city: String, fetchedAt: Long): Wea
     val low = tonightLow(hours, current.getLong("time"), json.getInt("utc_offset_seconds"))
         ?: throw JSONException("no hourly temperatures for tonight")
     return Weather(
-        temperatureC = current.getDouble("temperature_2m").roundToInt(),
+        temperature = current.getDouble("temperature_2m").roundToInt(),
         condition = wmoCondition(current.getInt("weather_code")),
         city = city,
-        tonightLowC = low.roundToInt(),
+        tonightLow = low.roundToInt(),
         fetchedAtMillis = fetchedAt,
     )
 }
 
 /**
- * Lowest of [hours] (unix seconds to °C) during tonight, 18:00 to 08:00 local time at the place ([utcOffset] seconds):
+ * Lowest of [hours] (unix seconds to degrees) during tonight, 18:00 to 08:00 local time at the place ([utcOffset] seconds):
  * the night we're in, or the coming one during the day. Hours already past don't count.
  */
 internal fun tonightLow(hours: List<Pair<Long, Double>>, now: Long, utcOffset: Int): Double? {

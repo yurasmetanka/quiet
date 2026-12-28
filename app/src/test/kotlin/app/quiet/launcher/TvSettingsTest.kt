@@ -28,21 +28,21 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 
 /**
- * Sound & picture from the TV's settings menu (data/TvSettings.kt), against a menu recorded from a Philips
- * 65OLED855 (test resources, jointspace/README.md). Robolectric only for the platform's org.json.
+ * Sound & picture from the TV's settings menu (data/TvSettings.kt), against a small menu in the
+ * shape Philips TVs answer with (test resources, jointspace/). Robolectric only for the platform's org.json.
  */
 @RunWith(RobolectricTestRunner::class)
 class TvSettingsTest {
-    private val menu = parseMenu(fixture("menu-structure-65oled855.json"))
+    private val menu = parseMenu(fixture("menu-structure.json"))
 
-    private val picture = 2131230858
-    private val sound = 2131230924
-    private val sleep = 2131230855
-    private val style = 2131230766
-    private val off = 2131230767
-    private val video = 2131230768
-    private val audio = 2131230769
-    private val lounge = 2131230770
+    private val picture = 201
+    private val sound = 311
+    private val sleep = 501
+    private val style = 410
+    private val off = 411
+    private val video = 412
+    private val audio = 413
+    private val lounge = 414
     private val hdr = listOf(24, 13, 9, 20, 21, 10, 11, 12)
 
     private fun fixture(name: String) = JSONObject(javaClass.getResource("/jointspace/$name")!!.readText())
@@ -66,7 +66,7 @@ class TvSettingsTest {
     private fun update(node: Int, data: String) =
         TvWrite("menuitems/settings/update", """{"values":[{"value":{"Nodeid":$node,"data":$data}}]}""")
 
-    @Test fun findsTheNodesOfARecordedMenu() {
+    @Test fun findsTheNodesOfTheMenu() {
         assertEquals(picture, menu.picture!!.nodeId)
         assertEquals(18, menu.picture!!.enums.size)
         assertEquals("org.droidtv.ui.strings.R.string.MISC_AI", menu.picture!!.enums[0].stringId)
@@ -171,7 +171,7 @@ class TvSettingsTest {
         assertEquals("Off", isOff.value)
         assertEquals(0, isOff.selected)
 
-        val unknown = choices(current(style to JSONObject().put("activenode_id", 2131230771)))[TvSetting.Ambilight]!!
+        val unknown = choices(current(style to JSONObject().put("activenode_id", 415)))[TvSetting.Ambilight]!!
         assertEquals("", unknown.value)
         assertEquals(-1, unknown.selected)
         assertEquals(4, unknown.options.size)
@@ -199,8 +199,8 @@ class TvSettingsTest {
         assertEquals(TvChoice("30 min", emptyList(), -1), readOnly[TvSetting.SleepTimer])
     }
 
-    @Test fun readsRecordedAndOddlyShapedAnswers() {
-        val toggle = parseCurrent(fixture("menu-current-toggle.json"))[2131230778]!!
+    @Test fun readsTogglesAndOddlyShapedAnswers() {
+        val toggle = parseCurrent(current(420 to JSONObject().put("value", true), controllable = false))[420]!!
         assertTrue(toggle.available)
         assertFalse(toggle.controllable)
         assertNull(toggle.number) // a boolean, not a number

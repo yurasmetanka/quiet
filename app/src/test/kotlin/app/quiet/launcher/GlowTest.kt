@@ -73,8 +73,8 @@ class GlowTest {
         }
     }
 
-    @Test fun theMocksDarkColoursPassUnchanged() {
-        val red = rgb(160, 32, 40) // tokens.json → glow → dark → netflixRed
+    @Test fun coloursInRangePassUnchanged() {
+        val red = rgb(160, 32, 40) // the red in the fixtures
         assertEquals(hex(red), hex(clampGlow(red, dark = true)!!))
     }
 
@@ -217,8 +217,8 @@ class GlowTest {
         assertEquals(GlowArt.App("pkg.youtube"), glowSource(m)!!.art)
         // Continue watching: the item's artwork, else its app's banner.
         m.dispatch(Dpad.Down)
-        assertEquals(GlowArt.App("pkg.netflix"), glowSource(m)!!.art)
-        val poster = "content://pkg.netflix.art/poster/1"
+        assertEquals(GlowArt.App("pkg.appletv"), glowSource(m)!!.art)
+        val poster = "content://pkg.appletv.art/poster/1"
         m.continueWatching.value = Fixtures.cont.mapIndexed { i, c -> if (i == 0) c.copy(artworkUri = poster) else c }
         assertEquals(GlowArt.Link(poster), glowSource(m)!!.art)
         // Mini player: the now-playing artwork, none without one.

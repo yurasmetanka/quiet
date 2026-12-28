@@ -17,6 +17,7 @@ cat >"$T/bin/adb" <<'EOF'
 #!/usr/bin/env bash
 # Fake adb: one Philips Android TV 11 at 192.168.1.50:5555. Unknown commands fail and land in $FAKE/../unexpected.
 # Failures on demand: FLAKY_DISABLE (disables, then the connection drops), REFUSE_DISABLE=<pkg>, FAIL_ENABLE=<pkg>,
+# OUTRANKED (the stock launcher wins Home while it's on, as Google's do), STUCK (a protected app wins it after that),
 # FAIL_GET, FAIL_PUT, FAIL_WRITE (config), NO_WIFI_OWNERS (networks without creators), ETHERNET (no saved networks).
 set -euo pipefail
 F=$FAKE
@@ -38,7 +39,8 @@ case $1 in
     exit ;;
   connect) [[ -n ${NO_TV:-} ]] || touch "$F/connected"; echo "connected to $2"; exit ;;
   disconnect) rm -f "$F/connected"; exit ;;
-  install) [[ $2 == -r && -f $3 ]]; touch "$F/installed"; echo Success; exit ;;
+  install) [[ $2 == -r && -f $3 ]]
+    if [[ -n ${OTHER_KEY:-} ]]; then echo 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]'; exit 1; fi; touch "$F/installed"; echo Success; exit ;;
   uninstall) rm -f "$F/installed"; echo Success; exit ;;
   shell) shift ;;
 esac
@@ -61,9 +63,12 @@ case "$*" in
   'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')
     echo 'priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true'
     h=$(cat "$F/home" 2>/dev/null || echo com.google.android.tvlauncher/.MainActivity)
+    if [[ -n ${OUTRANKED:-} ]] && on com.google.android.tvlauncher; then h=com.google.android.tvlauncher/.MainActivity; fi
+    if [[ -n ${STUCK:-} ]]; then h=org.droidtv.home/.HomeActivity; fi
     if on "${h%%/*}"; then echo "$h"; elif on app.quiet.launcher; then echo app.quiet.launcher/.MainActivity
     else echo com.android.tv.settings/.FallbackHome; fi ;;
   'cmd package set-home-activity '*) if on "${4%%/*}"; then echo "$4" >"$F/home"; echo Success; else echo 'Error: Failed to set default home.'; exit 255; fi ;;
+  'cmd role add-role-holder android.app.role.HOME app.quiet.launcher') echo "cmd: Can't find service: role"; exit 20 ;;   # Android 9
   'pm disable-user --user 0 '*) if [[ $5 == "${REFUSE_DISABLE:-}" ]]; then echo 'Error: java.lang.SecurityException'; exit 1; fi
     on "$5"; echo "$5" >>"$F/disabled"
     if [[ -n ${FLAKY_DISABLE:-} ]]; then echo 'error: closed' >&2; exit 1; fi; echo "Package $5 new state: disabled-user" ;;
@@ -100,17 +105,25 @@ case "$*" in
   *) echo "$*" >>"$F/../unexpected"; echo "fake adb: unexpected: $*" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$T/bin/adb"
+cat >"$T/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+# Fake curl for --release: writes an "APK" to -o, unless NO_RELEASE.
+[[ -z ${NO_RELEASE:-} ]] || exit 22
+printf '%s\n' "${@: -1}" >"$FAKE/downloaded"; echo apk >"$3"
+EOF
+chmod +x "$T/bin/adb" "$T/bin/curl"
+export TMPDIR=$T
 
-fresh_tv() {   # a TV straight from the shop, and an owner with a Home Assistant token
+fresh_tv() {   # a TV straight from the shop, its address known, and a Home Assistant token
   rm -rf "$FAKE" "$HOME"; mkdir -p "$FAKE" "$HOME/.config/quiet"
   printf '%s\n' android com.android.vending com.android.tv.settings com.google.android.gms \
     com.google.android.tvlauncher com.google.android.tvrecommendations com.google.android.leanback.ime \
     com.google.android.katniss com.google.android.play.games com.google.android.youtube.tvmusic \
     com.google.android.videos com.google.android.youtube.tv android.autoinstalls.config.tpv.device \
     com.zeasn.whalelive com.netflix.ninja org.droidtv.playtv org.droidtv.home >"$FAKE/packages"
-  echo com.google.android.videos >"$FAKE/disabled"   # turned off by you, not by Quiet
+  echo com.google.android.videos >"$FAKE/disabled"   # turned off by the user, not by Quiet
   echo 0 >"$FAKE/unauthorized"
+  echo 192.168.1.50 >"$HOME/.config/quiet/tv"
   printf '# Home Assistant\nHA_URL=http://192.168.1.2:8123\nHA_TOKEN="%s"\n' "$SECRET" >"$HOME/.config/quiet/ha.env"
 }
 run() { if ./install.sh "$@" >"$T/out" 2>&1; then rc=0; else rc=$?; fi; }
@@ -165,7 +178,25 @@ check 'token on no command line' bash -c "! grep -qF -- \"\$1\" '$FAKE/argv'" _ 
 check 'never prints the token' bash -c "! grep -qF -- \"\$1\" '$T/out'" _ "$SECRET"
 check 'presses Home on a screen that is on' [ -f "$FAKE/home-pressed" ]
 
+echo '# a stock launcher that outranks the chosen home screen, as on most TVs'
+fresh_tv; OUTRANKED=1 run --apk "$T/quiet.apk"
+check 'succeeds' [ $rc = 0 ]
+check 'says why the launcher goes off first' out 'holds on to Home, so it goes off first'
+check 'turns off the same apps' is "$FAKE/global.quiet_disabled" "$OFF"
+check 'makes Quiet the home screen' is "$FAKE/home" "$QUIET"
+OUTRANKED=1 run --revert
+check 'revert succeeds' [ $rc = 0 ]
+check 'revert restores exactly what was off' is "$FAKE/disabled" com.google.android.videos
+fresh_tv; OUTRANKED=1 REFUSE_DISABLE=com.google.android.tvlauncher run --apk "$T/quiet.apk"
+check 'fails if the TV refuses to turn it off' [ $rc = 1 ]
+check '...and leaves everything on' is "$FAKE/disabled" com.google.android.videos
+check '...and says so' out 'nothing was turned off'
+fresh_tv; STUCK=1 run --apk "$T/quiet.apk"
+check 'fails if a protected app holds Home' [ $rc = 1 ]
+check '...and turns nothing off' is "$FAKE/disabled" com.google.android.videos
+
 echo '# again, screen off'
+fresh_tv; run --apk "$T/quiet.apk"
 rm -f "$FAKE/home-pressed"; run --apk "$T/quiet.apk"
 check 'succeeds' [ $rc = 0 ]
 check 'turns nothing else off' is "$FAKE/global.quiet_disabled" "$OFF"
@@ -278,6 +309,29 @@ check 'ends after Done' [ $rc = 0 ]
 check '...having started the server' kill -0 "$(cat "$T/adbd" 2>/dev/null)"
 check '...first' before start-server devices
 check '...and finished the install' out 'Done: Quiet is the home screen.'
+
+echo '# which TV: the argument, remembered for the next run'
+fresh_tv; rm "$HOME/.config/quiet/tv"; run --status
+check 'asks when it does not know' out 'which TV?'
+run 192.168.1.50 --status
+check 'takes the argument' [ $rc = 0 ]
+check 'remembers it' is "$HOME/.config/quiet/tv" 192.168.1.50
+run --status
+check 'and uses it' [ $rc = 0 ]
+
+echo '# without an Android SDK (or with --release): the released APK'
+fresh_tv; run
+check 'succeeds' [ $rc = 0 ]
+check 'downloads it' is "$FAKE/downloaded" https://github.com/yurasmetanka/quiet/releases/latest/download/quiet.apk
+check 'installs it' [ -f "$FAKE/installed" ]
+fresh_tv; NO_RELEASE=1 run --release
+check 'a failed download stops' [ $rc != 0 ]
+check '...before touching the TV' none "$FAKE/argv"
+
+echo '# an install signed with another key says what to do'
+fresh_tv; OTHER_KEY=1 run --apk "$T/quiet.apk"
+check 'stops' [ $rc != 0 ]
+check 'says why' out 'signed with another key'
 
 echo '# no TV on the network'
 fresh_tv; NO_TV=1 WAIT=1 run --status

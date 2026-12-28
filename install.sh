@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Quiet installer: build, install, make Quiet the TV's home screen, turn off the stock launcher and bloat.
-#   ./install.sh [--apk FILE] [--force] [--dry-run]    install; TV=<ip> ./install.sh for another TV
-#   ./install.sh --status | --revert [--uninstall]     what's on and off | undo exactly what this script turned off
-# Nothing is uninstalled: apps are only disabled (pm disable-user), and what was disabled is recorded on the TV
+#   ./install.sh [TV's IP] [--apk FILE | --release] [--dry-run] [--force]    the IP is remembered for the next runs
+#   ./install.sh [TV's IP] --status | --revert | --uninstall
+# --release (the default without an Android SDK) downloads the latest released APK; otherwise Quiet is built here.
+# --status shows what's on and off, --revert undoes exactly what this script did, --uninstall also removes Quiet.
+# No other app is uninstalled: apps are only disabled (pm disable-user), and what was disabled is recorded on the TV
 # (settings global quiet_disabled, quiet_home) and in ~/.config/quiet/state-<serial>. --dry-run prints every
 # adb command and changes nothing. The KEY=VALUE lines of ~/.config/quiet/*.env go to the app, never printed.
 set -euo pipefail
 exec 3>&2                                        # --dry-run's listing: never captured with output, never given to adb
-stopped() { local rc=$?; ((rc == 0)) || [[ -n ${DIED:-} ]] || echo "error: stopped (exit $rc): an adb command failed? ./install.sh --status shows the state" >&2; }
+stopped() { local rc=$?; [[ -z ${TMP:-} ]] || rm -rf "$TMP"; ((rc == 0)) || [[ -n ${DIED:-} ]] || echo "error: stopped (exit $rc): an adb command failed? ./install.sh --status shows the state" >&2; }
 trap stopped EXIT                                # die explains itself; anything else that stops us, here
 
-TV=${TV:-192.168.1.50}
+TV=${TV:-}                                       # the TV's address; also the first argument
+REPO=yurasmetanka/quiet                          # GitHub: where --release comes from
 WAIT=${WAIT:-120}                                # seconds to wait for "Allow USB debugging" on the TV
 PKG=app.quiet.launcher
 ACTIVITY=$PKG/.MainActivity
@@ -26,8 +29,9 @@ GRANTS=(
   # "pm grant $PKG android.permission.EXAMPLE"   # runtime permissions other features add go here
 )
 
-# Turned off if installed, besides the stock home apps (found on the TV). Philips' own promo apps (Top Picks, TV Collection, demo mode) are
-# org.droidtv.* and stay protected: they only show inside the stock launcher, which Quiet replaces.
+# Turned off if installed, besides the stock home apps (found on the TV). Add your TV's own bloat here. Philips' promo
+# apps (Top Picks, TV Collection, demo mode) are org.droidtv.* and stay protected: they only show inside the stock
+# launcher, which Quiet replaces.
 BLOAT=(
   com.google.android.tvrecommendations           # stock launcher's rows and channels (and its notification panel)
   com.google.android.play.games                  # Play Games
@@ -70,16 +74,27 @@ stock()    { [[ $1 == */* && $1 != "$PKG/"* && $1 != android/* && $1 != *Fallbac
 
 build() {
   if [[ -n $APK ]]; then return; fi
+  if [[ -n $RELEASE || ! -d $ANDROID_HOME/platforms ]]; then download; return; fi
   APK=app/build/outputs/apk/release/app-release.apk
   if [[ -n $DRY ]]; then say "  would run: ./gradlew assembleRelease" >&3; return; fi
   [[ ( -n ${JAVA_HOME:-} && -x $JAVA_HOME/bin/java ) ]] || command -v java >/dev/null ||
-    die "no JDK: install JDK 21+ and set JAVA_HOME (AGENTS.md, Build and test)"
-  [[ -d $ANDROID_HOME/platforms ]] || die "no Android SDK in $ANDROID_HOME: set ANDROID_HOME (AGENTS.md, Build and test)"
+    die "no JDK: install JDK 21+ and set JAVA_HOME, or use --release"
   say "Building Quiet..."
   ./gradlew --quiet assembleRelease || die "the build failed (see above)"
 }
 
+download() {
+  local url=https://github.com/$REPO/releases/latest/download/quiet.apk
+  APK=quiet.apk
+  if [[ -n $DRY ]]; then say "  would download $url" >&3; return; fi
+  say "Downloading the latest release..."
+  TMP=$(mktemp -d); APK=$TMP/quiet.apk
+  curl -fsSL -o "$APK" "$url" || die "can't download $url: use --apk FILE, or install the Android SDK to build it here"
+}
+
 connect() {
+  [[ -n $TV || ! -f $CONF/tv ]] || TV=$(<"$CONF/tv")
+  [[ -n $TV ]] || die "which TV? ./install.sh <its IP address> (on the TV: Settings, Network & Internet, your network)"
   SERIAL=$TV; [[ $SERIAL == *:* ]] || SERIAL=$TV:5555
   local state told='' last=-99 deadline=$((SECONDS + WAIT))
   show '$' start-server   # detached: it outlives us, so it must hold none of our output open (a pipe would never end)
@@ -87,7 +102,7 @@ connect() {
   while :; do
     show '$' devices; state=$(adb_ devices | tr -d '\r' | awk -v s="$SERIAL" '$1 == s { print $2 }')
     case $state in
-      device) return ;;
+      device) [[ -n $DRY ]] || { mkdir -p "$CONF"; printf '%s\n' "$TV" >"$CONF/tv"; }; return ;;
       unauthorized) [[ -n $told ]] || say "Accept 'Allow USB debugging' on the TV (tick Always allow)"; told=1 ;;
       *) if ((SECONDS - last >= 10)); then   # not connected, or offline: (re)connect, at most every 10 s
            show '$' connect "$SERIAL"; last=$SECONDS
@@ -139,48 +154,77 @@ install_app() {
   local out
   say "Installing $APK"
   out=$(w install -r "$APK" 2>&1) || true
+  if [[ $out == *UPDATE_INCOMPATIBLE* ]]; then
+    die "the Quiet on this TV was signed with another key (a release and a build of your own differ): ./install.sh --uninstall, then install again"
+  fi
   [[ -n $DRY || $out == *Success* ]] || die "adb install failed: $out"
 }
 
+find_keep() {   # apps that must stay on, found on the TV: KEEP; and OWNERS, if it could tell who owns the Wi-Fi networks
+  local uids
+  KEEP=$(q shell dumpsys wifi | sed -n '/Configured networks Begin/,/Configured networks End/p') || KEEP=''
+  OWNERS=; [[ -z $KEEP || ( $KEEP != *cuid=* && $KEEP == *SSID* ) ]] || OWNERS=1
+  uids=$(grep -oE '(cuid|luid|creatorUid|lastUpdateUid)=[0-9]{5,}' <<<"$KEEP" | cut -d= -f2 | sort -u | paste -sd'|' -) || true
+  KEEP=$(grep -oE '(cname|lname|creatorName|lastUpdateName)=[A-Za-z0-9_.]+' <<<"$KEEP" | cut -d= -f2) || true
+  [[ -z $uids ]] || KEEP+=$'\n'$(pkgs -U | sed -nE "s/^([^ ]+) uid:($uids)\$/\1/p")
+  KEEP+=$'\n'$(q shell settings get secure enabled_input_methods | tr ':' '\n' | cut -d/ -f1)
+}
+
+turn_off() {   # one app that's on, unless it must stay. It worked if the app is in DISABLED after
+  local p=$1 out
+  if [[ $p =~ $PROTECTED_RE ]]; then say "  keep $p (protected)"; return; fi
+  if grep -qxF "$p" <<<"$KEEP"; then say "  keep $p (owns a saved Wi-Fi network, or is a keyboard)"; return; fi
+  has "$DISABLED" "$p" || DISABLED=${DISABLED:+$DISABLED,}$p
+  save_state                                  # on record before it happens, so --revert can't miss it
+  out=$(w shell pm disable-user --user 0 "$p" 2>&1) || true
+  if [[ -n $DRY || $out == *disabled-user* ]]; then say "  off: $p"; return; fi
+  warn "couldn't turn off $p: $out"
+  if grep -qxF "$p" <<<"$(pkgs -e)"; then forget "$p"; fi   # still on (refused, not cut off): not Quiet's to turn back on
+}
+
+forget() { DISABLED=$(tr , '\n' <<<"$DISABLED" | grep -vxF "$1" | paste -sd, -) || true; save_state; }
+
+is_home() { [[ -n $DRY || $(home_now) == "$PKG/"* ]]; }
+
 make_home() {
-  local now out
+  local now p out offs=''
   now=$(home_now)   # the stock home, remembered once for --revert (later runs find Quiet here)
   if [[ -z $ORIG_HOME ]] && stock "$now"; then ORIG_HOME=$now; fi
   save_state
   out=$(w shell cmd package set-home-activity "$ACTIVITY" 2>&1) || true
-  [[ -n $DRY || $(home_now) == "$PKG/"* ]] || out+=$(w shell cmd role add-role-holder android.app.role.HOME "$PKG" 2>&1) || true
-  [[ -n $DRY || $(home_now) == "$PKG/"* ]] || die "Quiet didn't become the home screen ($out); nothing was turned off"
+  is_home || out+=$(w shell cmd role add-role-holder android.app.role.HOME "$PKG" 2>&1) || true
+  # Google's launchers outrank every other home screen, chosen or not, for as long as they're on: those go off first.
+  is_home || say "The stock launcher holds on to Home, so it goes off first:"
+  until is_home; do
+    now=$(home_now); p=${now%%/*}
+    if stock "$now" && ! has "$offs" "$p"; then turn_off "$p"; fi
+    if has "$offs" "$p" || ! has "$DISABLED" "$p"; then
+      for p in ${offs//,/ }; do   # no luck: leave the TV as it was
+        if [[ $(w shell pm enable --user 0 "$p" 2>&1) == *"new state: enabled"* ]]; then forget "$p"
+        else warn "couldn't turn $p back on: ./install.sh --revert tries again"; fi
+      done
+      die "Quiet didn't become the home screen ($out); $([[ -n $DISABLED ]] && echo "still off: $DISABLED" || echo 'nothing was turned off')"
+    fi
+    offs+=${offs:+,}$p
+    out=$(w shell cmd package set-home-activity "$ACTIVITY" 2>&1) || true
+  done
   say "Home screen: Quiet"
 }
 
 debloat() {   # the stock home apps and BLOAT, if installed and on, unless protected
-  local installed enabled keep cands uids p out seen=",$PKG"
+  local installed enabled cands p seen=",$PKG"
   installed=$(pkgs) enabled=$(pkgs -e)
   cands=$(holders | cut -d/ -f1) || die "can't list the TV's home screen apps"
-  keep=$(q shell dumpsys wifi | sed -n '/Configured networks Begin/,/Configured networks End/p') || keep=''
-  if [[ -n $keep && ( $keep == *cuid=* || $keep != *SSID* ) ]]; then cands+=$'\n'$(printf '%s\n' "${BLOAT[@]}")
+  if [[ -n $OWNERS ]]; then cands+=$'\n'$(printf '%s\n' "${BLOAT[@]}")
   else warn "can't tell which apps own the saved Wi-Fi networks, so only the stock launcher is turned off"; fi
-  uids=$(grep -oE '(cuid|luid|creatorUid|lastUpdateUid)=[0-9]{5,}' <<<"$keep" | cut -d= -f2 | sort -u | paste -sd'|' -) || true
-  keep=$(grep -oE '(cname|lname|creatorName|lastUpdateName)=[A-Za-z0-9_.]+' <<<"$keep" | cut -d= -f2) || true
-  [[ -z $uids ]] || keep+=$'\n'$(pkgs -U | sed -nE "s/^([^ ]+) uid:($uids)\$/\1/p")
-  keep+=$'\n'$(q shell settings get secure enabled_input_methods | tr ':' '\n' | cut -d/ -f1)
   say "Turning off the stock launcher and bloat:"
   while IFS= read -r p; do
     if [[ -z $p ]] || has "$seen" "$p"; then continue; fi; seen+=",$p"
     grep -qxF "$p" <<<"$installed" || continue
-    if [[ $p =~ $PROTECTED_RE ]]; then say "  keep $p (protected)"; continue; fi
-    if grep -qxF "$p" <<<"$keep"; then say "  keep $p (owns a saved Wi-Fi network, or is a keyboard)"; continue; fi
-    grep -qxF "$p" <<<"$enabled" || continue    # already off
-    has "$DISABLED" "$p" || DISABLED=${DISABLED:+$DISABLED,}$p
-    save_state                                  # on record before it happens, so --revert can't miss it
-    out=$(w shell pm disable-user --user 0 "$p" 2>&1) || true
-    if [[ -n $DRY || $out == *disabled-user* ]]; then say "  off: $p"; continue; fi
-    warn "couldn't turn off $p: $out"
-    if grep -qxF "$p" <<<"$(pkgs -e)"; then   # still on (refused, not cut off): not Quiet's to turn back on
-      DISABLED=$(tr , '\n' <<<"$DISABLED" | grep -vxF "$p" | paste -sd, -) || true; save_state
-    fi
+    if [[ ! $p =~ $PROTECTED_RE ]] && ! grep -qxF "$p" <<<"$KEEP" && ! grep -qxF "$p" <<<"$enabled"; then continue; fi   # already off
+    turn_off "$p"
   done <<<"$cands"
-  [[ -n $DRY || $(home_now) == "$PKG/"* ]] || die "Quiet isn't the home screen any more; ./install.sh --revert undoes this run"
+  is_home || die "Quiet isn't the home screen any more; ./install.sh --revert undoes this run"
 }
 
 grants() {
@@ -260,26 +304,32 @@ revert() {
   press_home
 }
 
-MODE=install APK='' FORCE='' DRY='' UNINSTALL=''
+MODE=install APK='' RELEASE='' FORCE='' DRY='' UNINSTALL=''
 while (($#)); do
   case $1 in
     --apk) APK=${2:?--apk needs a file}; shift ;;
+    --release) RELEASE=1 ;;
     --force) FORCE=1 ;;
     --dry-run) DRY=1 ;;
     --status) MODE=status ;;
     --revert) MODE=revert ;;
     --uninstall) MODE=revert UNINSTALL=1 ;;
-    -h|--help) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 0 ;;
-    *) die "unknown option $1 (see --help)" ;;
+    -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -*) die "unknown option $1 (see --help)" ;;
+    *) TV=$1 ;;
   esac
   shift
 done
 if [[ -n $APK ]]; then [[ -f $APK ]] || die "no such APK: $APK"; APK=$(cd "$(dirname "$APK")" && pwd)/$(basename "$APK"); fi
 cd "$(dirname "$0")"
 [[ -n ${JAVA_HOME:-} || ! -d $HOME/tools/jdk ]] || export JAVA_HOME=$HOME/tools/jdk
-export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/tools/android-sdk}}
+ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}   # else where Android Studio puts it (Linux, macOS), or ~/tools
+for d in "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "$HOME/tools/android-sdk"; do
+  [[ -n $ANDROID_HOME || ! -d $d ]] || ANDROID_HOME=$d
+done
+export ANDROID_HOME
 ADB=$ANDROID_HOME/platform-tools/adb
-[[ -x $ADB ]] || ADB=$(command -v adb) || die "no adb: install the Android SDK platform-tools (AGENTS.md, Build and test)"
+[[ -x $ADB ]] || ADB=$(command -v adb) || die "no adb: install Android's platform-tools (https://developer.android.com/tools/releases/platform-tools)"
 
 [[ $MODE != install ]] || build
 connect; check_tv; load_state
@@ -288,7 +338,7 @@ case $MODE in
   revert) revert ;;
   install)
     install_app; grants; push_config   # before Quiet first shows up (turning off the stock home starts it)
-    make_home; debloat; press_home
+    find_keep; make_home; debloat; press_home
     if [[ -n $DRY ]]; then say "Dry run: nothing was changed."
     else say "Done: Quiet is the home screen.${DISABLED:+ Off: $DISABLED.} Undo everything with ./install.sh --revert"; fi ;;
 esac

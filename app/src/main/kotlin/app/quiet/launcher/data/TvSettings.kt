@@ -278,7 +278,7 @@ private fun sleepChoice(s: MenuSlider, current: Map<Int, NodeValue>): TvChoice? 
 
 /**
  * Off, then one option per Ambilight style group (Follow video, Follow audio, Lounge light, ...), whatever this TV's
- * menu has. A group keeps the style you last chose inside it (its current enum), and choosing the group selects
+ * menu has. A group keeps the style last chosen inside it (its current enum), and choosing the group selects
  * that enum in the menu, as picking it in the TV's own menu does. Off goes through ambilight/power, plus an OFF style
  * because some Android firmwares take the power call without acting on it;
  * choosing a group turns the power back on first. [powerOff]: ambilight/power says Off, whatever the menu's style.

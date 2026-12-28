@@ -125,7 +125,7 @@ class HaHttp(private val base: String, private val token: String) : HaApi {
     }
 
     companion object {
-        /** From your ha.env: null when HA_URL or HA_TOKEN is missing, or the URL isn't http(s). */
+        /** From your config: null when HA_URL or HA_TOKEN is missing, or the URL isn't http(s). */
         fun fromConfig(context: Context): HaHttp? {
             val url = ConfigProvider.secret(context, "HA_URL")?.trim()?.trimEnd('/') ?: return null
             val token = ConfigProvider.secret(context, "HA_TOKEN")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -136,7 +136,7 @@ class HaHttp(private val base: String, private val token: String) : HaApi {
 }
 
 /**
- * Keeps [into] in step with Home Assistant while Living room is on screen, and sends what you changes:
+ * Keeps [into] in step with Home Assistant while Living room is on screen, and sends what you change:
  * optimistic (the row moves at once), then a refresh shows what really happened.
  *
  * Everything but the HTTP itself runs on [scope]'s thread (main), so the counters need no locking.
@@ -336,7 +336,7 @@ private val SETUP_SWITCH = Regex("_(nightlight|sync_send|sync_receive|reverse)$|
 
 /**
  * Picks Living room's rows from [states]: the lights, switches, climate and scenes of [entities], in that order, if the
- * owner listed some; else those in the area named [areaName] (or like "Living room"); with no such area, or nothing to
+ * config lists some; else those in the area named [areaName] (or like "Living room"); with no such area, or nothing to
  * control in it, those of the whole house. Hidden, unavailable and setup entities are left out unless listed; those
  * are sorted lights, switches, climate, scenes, then by name. (The Scenes row always comes last.)
  */

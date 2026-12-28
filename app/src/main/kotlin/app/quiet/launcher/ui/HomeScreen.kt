@@ -224,14 +224,14 @@ fun HomeScreen(m: LauncherModel) {
         // Clock + weather
         Column(Modifier.offset(x = 112.dp, y = 176.dp)) {
             // Manrope's ascent/descent leave ~45 px above and below the digits at 248 px; trim them so the
-            // digits sit where the mock has them.
+            // digits sit where the design has them.
             QText(formatTime(ctx, now), Type.clock, c.textPrimary, Modifier.trimVertical(45.dp))
             val w = weather
             if (w != null && w.isFresh(now)) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.padding(start = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    QText(degrees(w.temperatureC), Type.weather.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(400)), c.textPrimary)
-                    listOf(w.condition, w.city, "${degrees(w.tonightLowC)} tonight").filter { it.isNotBlank() }
+                    QText(degrees(w.temperature), Type.weather.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(400)), c.textPrimary)
+                    listOf(w.condition, w.city, "${degrees(w.tonightLow)} tonight").filter { it.isNotBlank() }
                         .flatMapIndexed { i, part -> if (i == 0) listOf(part) else listOf("·", part) }
                         .forEach { QText(it, Type.weather, c.textSecondary) }
                 }
@@ -382,14 +382,17 @@ private fun MiniPlayer(source: String, title: String, artist: String, playing: B
     }
 }
 
+/** What time it is; the screenshots set their own. */
+internal var wallClock: () -> Long = System::currentTimeMillis
+
 /** Ticks once a minute, on the minute. */
 @Composable
 fun rememberNow(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(wallClock()) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(60_000 - System.currentTimeMillis() % 60_000)
-            now = System.currentTimeMillis()
+            delay(60_000 - wallClock() % 60_000)
+            now = wallClock()
         }
     }
     return now

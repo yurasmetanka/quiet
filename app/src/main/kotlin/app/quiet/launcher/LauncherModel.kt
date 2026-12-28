@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 /** The three screens, top to bottom (DESIGN §3). */
 enum class Screen { Controls, Home, Apps }
@@ -65,7 +67,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     private val tvSettings = TvSettingsRepository(jointSpace)
     private val tvInputs = InputsRepository(context, jointSpace)
 
-    /** Where the weather and the sun are for: the TV's last known location, else Warsaw. */
+    /** Where the weather and the sun are for; null until it's known (see WeatherRepository). */
     val place get() = forecast.place
 
     private val _screen = MutableStateFlow(Screen.Home)
@@ -247,7 +249,8 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     var onUserActivity: () -> Unit = {}
 
     /**
-     * Current colours. Automatic: light from sunrise to sunset where the TV is, checked every minute (DESIGN §9.7).
+     * Current colours. Automatic: light from sunrise to sunset where the TV is, checked every minute (DESIGN §9.7);
+     * 7:00 to 19:00 while the place isn't known yet.
      * Any change crossfades over 1 s.
      */
     @Composable
@@ -258,7 +261,9 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
             ThemeMode.Light -> LightColors
             ThemeMode.Automatic -> {
                 val p by place.collectAsStateWithLifecycle()
-                if (isDaytime(rememberNow(), p.lat, p.lon)) LightColors else DarkColors
+                val now = rememberNow()
+                val day = p?.let { isDaytime(now, it.lat, it.lon) } ?: (Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour in 7..18)
+                if (day) LightColors else DarkColors
             }
         }
         return animateColors(target)

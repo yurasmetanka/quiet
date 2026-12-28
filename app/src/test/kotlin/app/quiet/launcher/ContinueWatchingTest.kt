@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 
 private const val MIN = 60_000L
 
-/** Continue watching from Watch Next (DESIGN §6.1, §10; docs/continue-watching.md). */
+/** Continue watching from Watch Next (DESIGN §6.1, §10). */
 @RunWith(RobolectricTestRunner::class)
 class ContinueWatchingTest {
     private val labels = mapOf("com.netflix.ninja" to "Netflix", "com.amazon.amazonvideo.livingroom" to "Prime Video")
