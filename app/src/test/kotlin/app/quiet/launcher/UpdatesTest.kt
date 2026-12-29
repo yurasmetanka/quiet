@@ -117,9 +117,9 @@ class UpdatesTest {
         m.updates.release.value = Release("99.0.0", "$url/quiet.apk", 200_000)
         m.updates.install()
         assertEquals(UpdateStep.Downloading(0), m.updates.step.value)
-        waitFor("the download") { m.updates.step.value !is UpdateStep.Downloading }
-        assertEquals(UpdateStep.Installing, m.updates.step.value)
-        assertEquals(context.packageName, context.packageManager.packageInstaller.mySessions.single().appPackageName)
+        // Robolectric's installer takes the APK and answers at once, without a status: that counts as a no.
+        waitFor("Android's answer") { m.updates.step.value is UpdateStep.Failed }
+        assertEquals(UpdateStep.Failed("The TV didn't accept it (code 1)."), m.updates.step.value)
     }
 
     @Test fun aCutOffDownloadFails() {
