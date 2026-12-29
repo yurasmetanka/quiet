@@ -46,7 +46,7 @@ On a real TV, a Philips 65OLED907 with Android TV 11, signed in and in normal us
 |---|---|---|
 | Memory, a minute after opening | **44 MB** | 112 MB |
 | Storage, with its data | **7 MB** | 51 MB |
-| Permissions it asks for | **8** | 24 |
+| Permissions it asks for | **10** | 24 |
 | Ads and recommendations | none | yes |
 
 The stock launcher is two apps, the home screen and the one that fetches its recommendations, counted together here (except for
@@ -103,6 +103,14 @@ git clone https://github.com/yurasmetanka/quiet.git && cd quiet
 The installer downloads the latest release, or builds Quiet from source if you have the Android SDK. It makes Quiet the home
 screen, then turns off the stock launcher and a short list of preinstalled extras: recommendation rows, Play Games, YouTube
 Music, Play Movies and a few more. The list is `BLOAT` at the top of [`install.sh`](install.sh); edit it if you use one of them.
+
+### Update
+
+When there's a new version, the TV asks: *Update now* or *Later*. Later keeps it in *Controls*, under *Update*. Your favourites and
+settings stay. Before Android 12, Android asks you to confirm once more.
+
+Version 1.0.0 can't do this yet, so update it from the computer once: `git pull && ./install.sh --release`. The same goes for a
+Quiet you built yourself, which never looks for updates. If it was signed with your own key, `./install.sh --uninstall` comes first.
 
 ### Undo
 
@@ -177,7 +185,8 @@ After a factory reset the TV has a new certificate: run `./install.sh` again so 
 
 Quiet has no account, analytics or ads. It talks to [Open-Meteo](https://open-meteo.com) for the weather (your approximate
 coordinates or city name), and to your own Home Assistant and TV if you set them up. With *Colour from what's on* turned on, it
-also loads the artwork of the item you're on, from the address the app gave Android. That's all.
+also loads the artwork of the item you're on, from the address the app gave Android. Once a day it asks GitHub whether there's a
+new version, sending nothing about you or the TV beyond what any request shows (its IP address). That's all.
 
 ## For developers and agents
 

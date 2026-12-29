@@ -26,10 +26,10 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { model.pause(); super.onPause() }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); model.focusChanged(hasFocus) }
 
-    /** Home pressed while we're already in front: go to Home, focus the first favourite. */
+    /** Home pressed, in Quiet or in another app: go to Home, focus the first favourite. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) model.goHome()
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) model.goHome(inFront = hasWindowFocus())
     }
 
     /** Every key goes through the model first, so dimming, screen-off and media keys work on any screen. */

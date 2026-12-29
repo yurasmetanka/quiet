@@ -21,6 +21,11 @@
          A runtime permission the app never asks for: install.sh grants it (pm grant). -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
 
+    <!-- Updates (data/Updates.kt): Quiet can replace itself with a newer release when you say so. install.sh allows it;
+         without that, Android sends you to its own setting first. The second one saves a repeated question on Android 12+. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- usesCleartextTraffic: Home Assistant on the LAN is plain http (HA_URL, e.g. http://192.168.1.2:8123). -->
     <application
         android:name=".QuietApp"
@@ -64,6 +69,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Opens Quiet again after an update from the TV (data/Updates.kt). -->
+        <receiver android:name=".data.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Your config from ./install.sh (adb shell content write). DUMP is held only by the ADB shell
              and the system, and the provider also checks for the shell's uid: no app on the TV can get in. -->

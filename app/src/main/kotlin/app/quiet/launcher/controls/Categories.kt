@@ -14,4 +14,5 @@ fun allCategories(m: LauncherModel): List<Category> = listOfNotNull(
     livingRoom(m),
     nowPlaying(m),
     appearance(m),
+    update(m),
 )

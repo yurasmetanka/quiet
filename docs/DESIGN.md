@@ -60,6 +60,7 @@ Three screens stacked on top of each other: **Controls** above, **Home** in the 
 | Apps | ↑ on the top row, or Back | Go to Home. |
 | Apps | OK | Open the app. |
 | Apps | Long OK (≥ 600 ms) | Add to Home or remove from Home. The dot appears or disappears, and the legend shows "Added to Home" or "Removed from Home" for 2 s. |
+| Update question | ↑ ↓, OK | Choose an answer. Back is "Later", and cancels while it downloads. |
 | Anywhere | Media play/pause key | Controls the active media session, the same as the mini player. |
 
 ## 4. Layout
@@ -175,6 +176,20 @@ When OK is pressed on a value row, swap the detail panel's rows for that row's o
 | Footer | Keycaps: "OK Open" · "Hold OK Add to Home or remove" · "Back Home". |
 
 Sort alphabetically, ignoring case and a leading "The". Hide the launcher itself and any apps without a TV launch intent.
+
+### 6.4 Updates
+
+A release of Quiet asks GitHub once a day, while the launcher is visible, whether there's a newer one. It never downloads or
+installs anything by itself.
+
+- **The question** is a page, not a pop-up: "Update Quiet to 1.2.0?" (56 / 300, `text.strong`), the current version under it, then
+  two rows as in Controls: *Update now* and *Later*. It comes in from the top.
+- **Once per version,** and only as the launcher appears (from another app, or as the TV wakes), so it never opens under a key
+  you're pressing. *Later* and Back are an answer. The Home button only leaves the page, and it asks again next time.
+- **After "Later"** it waits in Controls as a last category, *Update*, which is hidden when there's nothing newer. No badge anywhere.
+- **Update now** shows the download in per cent, then Android replaces Quiet, which opens again by itself. Before Android 12 the system asks once
+  more. If it fails, the page says why and offers *Try again*.
+- Builds of your own don't check: Android wouldn't let a release replace them.
 
 ## 7. Shared components
 

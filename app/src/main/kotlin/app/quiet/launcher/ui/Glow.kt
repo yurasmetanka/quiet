@@ -118,6 +118,7 @@ fun glowSource(m: LauncherModel, screen: Screen = m.screen.value): GlowSource? =
         }
     }
     Screen.Apps -> m.apps.apps.value.getOrNull(m.appsScreen.index)?.let { GlowSource(GlowArt.App(it.packageName), "app ${m.appsScreen.index}") }
+    Screen.Update -> null
     Screen.Controls -> m.nowPlaying.value?.artwork?.let { GlowSource(GlowArt.Image(it), "playing") }
 }
 

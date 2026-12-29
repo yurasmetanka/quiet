@@ -31,8 +31,12 @@ jobs:
             "$conf/quiet.jks" "$PASSWORD" "$ALIAS" "$PASSWORD" >"$conf/signing.properties"
       - name: The tag is the app's version
         if: github.ref_type == 'tag'
-        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
-      - run: ./gradlew --no-configuration-cache testDebugUnitTest assembleRelease
+        run: grep -qF "getOrElse(\"${GITHUB_REF_NAME#v}\")" app/build.gradle.kts
+      - run: ./gradlew --no-configuration-cache testDebugUnitTest
+      - name: Build, knowing where to look for updates
+        run: >-
+          ./gradlew --no-configuration-cache assembleRelease
+          -Pquiet.updates="https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest"
       - name: Signed with our key, not a debug one
         run: |
           mv app/build/outputs/apk/release/app-release.apk quiet.apk

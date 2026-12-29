@@ -49,7 +49,7 @@ fun QuietCanvas(content: @Composable () -> Unit) {
     }
 }
 
-/** The three stacked screens (DESIGN §3) and everything that sits over them. */
+/** The stacked screens (DESIGN §3) and everything that sits over them. */
 @Composable
 fun QuietRoot(model: LauncherModel) {
     val colors = model.colors()
@@ -76,7 +76,7 @@ fun QuietRoot(model: LauncherModel) {
                         targetState = screen,
                         transitionSpec = {
                             val spec = tween<IntOffset>(Motion.SCREEN_MS, easing = Motion.easing)
-                            // Controls comes in from the top, Apps from the bottom.
+                            // Controls (and the update question) comes in from the top, Apps from the bottom.
                             val down = targetState.ordinal > initialState.ordinal
                             (slideInVertically(spec) { h -> if (down) h else -h })
                                 .togetherWith(slideOutVertically(spec) { h -> if (down) -h else h })
@@ -84,6 +84,7 @@ fun QuietRoot(model: LauncherModel) {
                         label = "screen",
                     ) { s ->
                         when (s) {
+                            Screen.Update -> UpdateScreen(model)
                             Screen.Controls -> ControlsScreen(model)
                             Screen.Home -> HomeScreen(model)
                             Screen.Apps -> AppsScreen(model)

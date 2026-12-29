@@ -12,6 +12,12 @@ val signingFile = File(System.getProperty("user.home"), ".config/quiet/signing.p
 val signing = providers.fileContents(layout.projectDirectory.file(signingFile.path)).asText.orNull
     ?.let { text -> Properties().apply { load(text.reader()) } }
 
+// The one place for the version. -Pquiet.version builds another one, to test updating.
+val version = providers.gradleProperty("quiet.version").getOrElse("1.1.0")
+// Where a release looks for newer ones. Only the release workflow sets it: Android wouldn't let a release replace a
+// build signed with another key, so your own builds don't look.
+val updates = providers.gradleProperty("quiet.updates").getOrElse("")
+
 android {
     namespace = "app.quiet.launcher"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -20,8 +26,9 @@ android {
         applicationId = "app.quiet.launcher"
         minSdk = 28          // Android TV 9
         targetSdk = 35          // keep 35: newer targets add TV restrictions we don't need
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = version.split('.').fold(0) { n, part -> n * 100 + part.toInt() } // 1.2.3 is 10203
+        versionName = version
+        buildConfigField("String", "UPDATES", "\"$updates\"")
     }
 
     signingConfigs {
@@ -46,7 +53,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.maxParallelForks = 2 }

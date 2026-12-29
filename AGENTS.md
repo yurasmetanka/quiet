@@ -48,7 +48,10 @@ again.
 Tokens and passwords: ask the user to type them into the file themselves. Never put one in the chat, on a command line, in a
 commit or in your output. `./install.sh --status` lists the names that reached the TV, not the values.
 
-**7. Tell them how to undo it.** `./install.sh --revert` puts everything back; `--uninstall` also removes Quiet. Don't turn apps
+**7. Tell them about updates.** The TV asks when there's a new version; they choose *Update now* or *Later*. This works for releases
+(`./install.sh --release`, the default without an Android SDK), not for a Quiet built from source.
+
+**8. Tell them how to undo it.** `./install.sh --revert` puts everything back; `--uninstall` also removes Quiet. Don't turn apps
 off or on by hand: `install.sh` records what it turned off so it can restore exactly that.
 
 **When it fails**
@@ -83,6 +86,7 @@ off or on by hand: `install.sh` records what it turned off so it can restore exa
 - `data/`: one file per feature. `JointSpace.kt` is the client for a Philips TV's own API (digest auth, pinned certificate, one
   request at a time, never polled: the TV's server is fragile). `TvSettings.kt` finds settings in that TV's menu by `context`,
   because node ids differ per model.
+- `data/Updates.kt` and `ui/UpdateScreen.kt`: new versions (DESIGN §6.4). Only release builds look for them (`-Pquiet.updates`).
 - `Oled.kt`: dim when idle and pixel shift (DESIGN §9).
 - `ConfigProvider`: secrets that `install.sh` pushes. Read them with `ConfigProvider.secret(context, "HA_TOKEN")` each time you
   use them, because a re-run replaces them while Quiet runs. If one is missing, the feature hides or says it can't connect.
