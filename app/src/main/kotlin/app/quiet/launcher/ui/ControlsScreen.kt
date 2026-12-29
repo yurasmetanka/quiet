@@ -293,6 +293,7 @@ fun ControlsScreen(m: LauncherModel) {
     m.inputs.collectAsStateWithLifecycle().value
     m.wifi.collectAsStateWithLifecycle().value
     m.livingRoom.collectAsStateWithLifecycle().value
+    m.updates.release.collectAsStateWithLifecycle().value
     val s = m.controls
     val cats = s.categories()
     val ci = s.currentIndex(cats)
@@ -441,7 +442,7 @@ internal fun firstVisible(rows: List<DetailRow>, focus: Int, first: Int, budget:
 
 /** Row container: slab extended 20 px past the row when focused, hairline under unfocused rows. */
 @Composable
-private fun RowFrame(
+internal fun RowFrame(
     focused: Boolean,
     last: Boolean,
     height: Int,

@@ -21,6 +21,11 @@
          A runtime permission the app never asks for: install.sh grants it (pm grant). -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
 
+    <!-- Updates (data/Updates.kt): Quiet can replace itself with a newer release when you say so. install.sh allows it;
+         without that, Android sends you to its own setting first. The second one saves a repeated question on Android 12+. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- usesCleartextTraffic: Home Assistant on the LAN is plain http (HA_URL, e.g. http://192.168.1.2:8123). -->
     <application
         android:name=".QuietApp"

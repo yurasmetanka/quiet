@@ -51,8 +51,8 @@ updates an app in place only when the key is the same, so going from a release t
 For the maintainer. The repository needs three secrets, set once: `SIGNING_KEY` (the `.jks` file in base64), `SIGNING_PASSWORD`
 and `SIGNING_ALIAS`. Always sign with the same key, and never commit it: TVs only take updates signed with the key they know.
 
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge that.
-2. `git tag v1.2.3 && git push origin v1.2.3`, with the same number as `versionName`.
+1. Raise `version` in `app/build.gradle.kts` and merge that. The version code follows from it.
+2. `git tag v1.2.3 && git push origin v1.2.3`, with the same number.
 
 The *release* workflow tests, builds, signs and publishes `quiet.apk`. To try it without publishing, run it by hand from the
-Actions tab.
+Actions tab. Every TV with Quiet offers the new release within a day of being used, so try the APK on a TV first.

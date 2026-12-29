@@ -10,7 +10,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.controls.LIVING_ROOM
 import app.quiet.launcher.data.LivingRoom
+import app.quiet.launcher.data.Release
 import app.quiet.launcher.data.ThemeMode
+import app.quiet.launcher.data.UpdateStep
 import app.quiet.launcher.ui.Dpad
 import app.quiet.launcher.ui.QuietRoot
 import app.quiet.launcher.ui.wallClock
@@ -156,6 +158,20 @@ class ScreenshotTest {
     @Test fun darkControlsNothingPlaying() = shoot("dark-controls-nothing-playing", ThemeMode.Dark) { it.nowPlaying.value = null; nowPlaying(it) }
     @Test fun darkControlsNoMediaAccess() = shoot("dark-controls-no-media-access", ThemeMode.Dark) {
         it.nowPlaying.value = null; it.mediaAccess.value = false; nowPlaying(it)
+    }
+
+    /** The update question (DESIGN §6.4), its progress, a failure, and where "Later" leaves it. */
+    private fun update(m: LauncherModel, step: UpdateStep = UpdateStep.Ask) {
+        m.updates.release.value = Release("99.0.0", "", 1); m.update.open(); m.updates.step.value = step
+    }
+    @Test fun darkUpdate() = shoot("dark-update", ThemeMode.Dark) { update(it) }
+    @Test fun lightUpdate() = shoot("light-update", ThemeMode.Light) { update(it) }
+    @Test fun darkUpdateDownloading() = shoot("dark-update-downloading", ThemeMode.Dark) { update(it, UpdateStep.Downloading(42)) }
+    @Test fun darkUpdateFailed() = shoot("dark-update-failed", ThemeMode.Dark) {
+        update(it, UpdateStep.Failed("The download didn't finish. Is the TV online?")); it.dispatch(Dpad.Down)
+    }
+    @Test fun darkControlsUpdate() = shoot("dark-controls-update", ThemeMode.Dark) {
+        it.updates.release.value = Release("99.0.0", "", 1); controls(it, "update"); it.dispatch(Dpad.Right)
     }
 
     /** Colour from what's on (DESIGN §8), with banners and an album of one colour. */

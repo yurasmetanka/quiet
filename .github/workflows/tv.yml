@@ -1,10 +1,10 @@
-# Installs Quiet with install.sh on emulated Android TV and Google TV devices, checks it, and compares it with the stock
-# launcher. Screenshots and numbers are in the run's artifacts.
+# Installs Quiet with install.sh on emulated Android TV and Google TV devices, checks it, updates it from the TV, and
+# compares it with the stock launcher. Screenshots and numbers are in the run's artifacts.
 name: tv
 on:
   workflow_dispatch:
   pull_request:
-    paths: [install.sh, tools/test-tv.sh, tools/measure.sh, .github/workflows/tv.yml, app/src/main/AndroidManifest.xml]
+    paths: [install.sh, tools/test-tv.sh, tools/measure.sh, .github/workflows/tv.yml, app/src/main/AndroidManifest.xml, "app/src/main/kotlin/**/Updates.kt"]
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -18,9 +18,14 @@ jobs:
       - uses: android-actions/setup-android@v4
         with: { packages: "platforms;android-37.1 build-tools;37.0.0" }
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew --no-configuration-cache assembleRelease
+      - name: Quiet, and a newer one to update to
+        run: |
+          ./gradlew --no-configuration-cache assembleRelease -Pquiet.version=99.0.0
+          mv app/build/outputs/apk/release/app-release.apk next.apk
+          ./gradlew --no-configuration-cache assembleRelease -Pquiet.updates=http://10.0.2.2:8123/latest.json
+          mv app/build/outputs/apk/release/app-release.apk quiet.apk
       - uses: actions/upload-artifact@v7
-        with: { name: apk, path: app/build/outputs/apk/release/app-release.apk }
+        with: { name: apk, path: "*.apk" }
   tv:
     needs: apk
     runs-on: ubuntu-latest
@@ -53,7 +58,7 @@ jobs:
           profile: tv_1080p
           ram-size: 2048M
           emulator-boot-timeout: 300
-          script: tools/test-tv.sh app-release.apk out
+          script: tools/test-tv.sh quiet.apk next.apk out
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "tv-${{ matrix.api }}-${{ matrix.target }}", path: out }

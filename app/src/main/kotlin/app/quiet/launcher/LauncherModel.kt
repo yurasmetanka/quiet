@@ -13,6 +13,7 @@ import app.quiet.launcher.data.InputsRepository
 import app.quiet.launcher.data.JointSpace
 import app.quiet.launcher.data.LivingRoom
 import app.quiet.launcher.data.NowPlaying
+import app.quiet.launcher.data.Updates
 import app.quiet.launcher.data.Weather
 import app.quiet.launcher.data.Prefs
 import app.quiet.launcher.data.ThemeMode
@@ -36,6 +37,7 @@ import app.quiet.launcher.ui.GlowState
 import app.quiet.launcher.ui.HomeState
 import app.quiet.launcher.ui.LightColors
 import app.quiet.launcher.ui.QuietColors
+import app.quiet.launcher.ui.UpdateState
 import app.quiet.launcher.ui.animateColors
 import app.quiet.launcher.ui.rememberNow
 import kotlinx.coroutines.CoroutineScope
@@ -50,8 +52,8 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
-/** The three screens, top to bottom (DESIGN §3). */
-enum class Screen { Controls, Home, Apps }
+/** The three screens, top to bottom (DESIGN §3), and above them the question about an update (§6.4). */
+enum class Screen { Update, Controls, Home, Apps }
 
 /**
  * Everything the launcher knows, in one place. Lives as long as the activity's process; screens are plain
@@ -76,6 +78,8 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
     val home = HomeState(this)
     val appsScreen = AppsState(this)
     val controls = ControlsState(this)
+    val updates = Updates(context, scope)
+    val update = UpdateState(this)
 
     /** Filled by features; null/empty hides the part of the UI (see data/Models.kt). */
     val weather = MutableStateFlow<Weather?>(null)
@@ -144,7 +148,10 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
                     .collect { continueWatching.value = it }
             }
             launch { tvSettings.refresh(tv) }
+            launch { updates.keepChecking() }
         }
+        // Asked only when the launcher appears, so it never opens under a key you're pressing.
+        update.askOnce()
     }
 
     fun stop() {
@@ -204,14 +211,18 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
 
     fun go(s: Screen) { _screen.value = s }
 
-    /** Home button: always Home, focus on the first favourite (DESIGN §3). */
-    fun goHome() {
+    /**
+     * Home button: always Home, focus on the first favourite (DESIGN §3). Pressed in another app ([inFront] false), it
+     * leaves the update question that [start] has just opened on screen.
+     */
+    fun goHome(inFront: Boolean = true) {
         screenOff.value = false
         dim.value = 0f
         idle.touch() // the Home key never reaches onKey
         home.focusFirstFavourite()
         controls.picker = null
-        _screen.value = Screen.Home
+        updates.cancel() // or its question in another window would go on without us
+        if (inFront || _screen.value != Screen.Update) _screen.value = Screen.Home
     }
 
     /** Called for every key the activity sees. Returns true when consumed. */
@@ -241,6 +252,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
             Screen.Home -> home.onKey(d)
             Screen.Apps -> appsScreen.onKey(d)
             Screen.Controls -> controls.onKey(d)
+            Screen.Update -> update.onKey(d)
         }
         return true
     }
@@ -274,5 +286,6 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         Screen.Home -> home.onKey(d)
         Screen.Apps -> appsScreen.onKey(d)
         Screen.Controls -> controls.onKey(d)
+        Screen.Update -> update.onKey(d)
     }
 }

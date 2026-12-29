@@ -43,6 +43,7 @@ CI repeats the emulator checks when the installer changes.
 | Ambilight, Sleep timer | The Philips API | Philips, with a paired user. Hidden elsewhere |
 | Wi-Fi name | Location permission, which the installer grants | Everywhere; shows "Connected" if location is off |
 | Living room | Home Assistant on your network | Everywhere |
+| Updates from the TV | Android's package installer, which the installer script lets Quiet use | Everywhere; Android asks once more before version 12 |
 
 ## Adding a brand
 

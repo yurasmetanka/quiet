@@ -82,6 +82,7 @@ case "$*" in
   'settings get secure enabled_notification_listeners') cat "$F/listeners" 2>/dev/null || echo null ;;
   'cmd notification allow_listener '*) echo "$4" >>"$F/listeners" ;;
   'pm grant app.quiet.launcher '*) [[ -f $F/installed ]] || { echo "Unknown package: $3"; exit 1; }; echo "$4" >>"$F/grants" ;;
+  'appops set app.quiet.launcher REQUEST_INSTALL_PACKAGES allow') [[ -f $F/installed ]] || { echo 'Error: No UID for app.quiet.launcher'; exit 1; }; touch "$F/may-update" ;;
   'dumpsys wifi') echo 'WifiConfigManager - Log Begin ----'; echo ' SSID: "Neighbour" scan result'
     echo 'WifiConfigManager - Configured networks Begin ----'
     if [[ -n ${NO_WIFI_OWNERS:-} ]]; then echo ' ID: 0 SSID: "Home"'
@@ -170,6 +171,7 @@ check 'records the stock home' is "$FAKE/global.quiet_home" "$STOCK"
 check 'records locally' is "$STATE" "$(printf 'home=%s\ndisabled=%s' "$STOCK" "$OFF")"
 check 'grants media access' is "$FAKE/listeners" app.quiet.launcher/app.quiet.launcher.media.MediaListener
 check 'grants precise location (Wi-Fi name)' grep -qxF android.permission.ACCESS_FINE_LOCATION "$FAKE/grants"
+check 'lets Quiet update itself' test -f "$FAKE/may-update"
 check 'grants Continue watching' grep -qxF android.permission.READ_TV_LISTINGS "$FAKE/grants"
 check 'delivers the config' is "$FAKE/prefs" "$(printf 'HA_URL=http://192.168.1.2:8123\nHA_TOKEN=%s' "$SECRET")"
 check 'config and grants before Quiet first shows up' before 'content write' 'set-home-activity'

@@ -26,6 +26,7 @@ GRANTS=(
   "cmd notification allow_listener $LISTENER"    # media sessions: mini player, Now playing, play/pause key
   "pm grant $PKG android.permission.ACCESS_FINE_LOCATION"   # Sound & picture › Wi-Fi: the network's name
   "pm grant $PKG android.permission.READ_TV_LISTINGS"   # Continue watching: other apps' Watch Next rows
+  "appops set $PKG REQUEST_INSTALL_PACKAGES allow"   # updates from the TV: only after you say yes there
   # "pm grant $PKG android.permission.EXAMPLE"   # runtime permissions other features add go here
 )
 
