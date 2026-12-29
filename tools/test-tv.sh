@@ -60,8 +60,10 @@ for i in $(seq 20); do
   read -r x1 y1 x2 y2 <<<"$b"; shot "update-android-$i"; note "     Android asks too"; sh input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 done
 check 'updates itself' [ "$(version)" = 99.0.0 ]
-sleep 5; shot updated
+for _ in $(seq 15); do ! front app.quiet.launcher || break; sleep 1; done
+sleep 2; shot updated
 check 'comes back by itself' front app.quiet.launcher
+sh logcat -d | grep -iE 'background activity|BAL_|quiet' | tail -n 200 >"$OUT/update-log.txt" || true
 check 'is still the home screen' [ "$(home)" = app.quiet.launcher ]
 
 adb -s $S reboot; sleep 10; adb disconnect $S >/dev/null || true

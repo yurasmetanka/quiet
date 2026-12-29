@@ -187,7 +187,7 @@ installs anything by itself.
 - **Once per version,** and only as the launcher appears (from another app, or as the TV wakes), so it never opens under a key
   you're pressing. The Home button in Quiet, Back and *Later* all leave it.
 - **After "Later"** it waits in Controls as a last category, *Update*, which is hidden when there's nothing newer. No badge anywhere.
-- **Update now** shows the download in per cent, then Android replaces and restarts Quiet. Before Android 12 the system asks once
+- **Update now** shows the download in per cent, then Android replaces Quiet, which opens again by itself. Before Android 12 the system asks once
   more. If it fails, the page says why and offers *Try again*.
 - Builds of your own don't check: Android wouldn't let a release replace them.
 

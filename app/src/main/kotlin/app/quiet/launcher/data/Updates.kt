@@ -43,6 +43,8 @@ sealed interface UpdateStep {
 
 private const val CHECK_MS = 24 * 3600_000L
 private const val CHECK_RETRY_MS = 30 * 60_000L
+/** Longer than Android takes to install, its question included. */
+private const val REOPEN_MS = 5 * 60_000L
 
 /**
  * Newer releases of Quiet (DESIGN §6.4). Asks [source] (GitHub's "latest release") once a day while the launcher is
@@ -179,6 +181,7 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
         try {
             // Mutable: Android adds the status to it.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            sp.edit(commit = true) { putLong("replacing", System.currentTimeMillis()) } // Android may kill us any time now
             session.commit(PendingIntent.getBroadcast(context, id, Intent(action).setPackage(context.packageName), flags).intentSender)
             while (true) {
                 val result = results.receive()
@@ -190,6 +193,7 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
             }
         } finally {
             context.unregisterReceiver(receiver)
+            sp.edit { remove("replacing") } // still here, so not replaced
         }
     }
 
@@ -201,6 +205,23 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
         c.setRequestProperty("User-Agent", "Quiet")
         if (c.responseCode != HttpURLConnection.HTTP_OK) { c.disconnect(); throw IOException("HTTP ${c.responseCode}") }
         return c
+    }
+}
+
+/**
+ * The first thing a new version hears. Android closed Quiet to replace it and the app underneath came to the front, so
+ * after an update from the TV Quiet opens again. Not after one from the computer: you may be watching something.
+ */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val sp = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        val since = System.currentTimeMillis() - sp.getLong("replacing", 0)
+        sp.edit { remove("replacing") }
+        if (since !in 0..REOPEN_MS) return
+        context.startActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 }
 

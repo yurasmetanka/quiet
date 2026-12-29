@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.quiet.launcher.data.Release
 import app.quiet.launcher.data.UpdateStep
+import app.quiet.launcher.data.UpdatedReceiver
 import app.quiet.launcher.data.Updates
 import app.quiet.launcher.data.isNewer
 import app.quiet.launcher.data.parseRelease
@@ -128,6 +129,18 @@ class UpdatesTest {
         m.updates.install()
         waitFor("the failure") { m.updates.step.value is UpdateStep.Failed }
         assertTrue(context.packageManager.packageInstaller.mySessions.isEmpty())
+    }
+
+    @Test fun opensAgainAfterAnUpdateFromTheTvOnly() {
+        val app = shadowOf(context as android.app.Application)
+        val replaced = android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED)
+        UpdatedReceiver().onReceive(context, replaced) // ./install.sh
+        assertNull(app.nextStartedActivity)
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("replacing", System.currentTimeMillis()).commit()
+        UpdatedReceiver().onReceive(context, replaced)
+        assertTrue(app.nextStartedActivity.hasCategory(android.content.Intent.CATEGORY_HOME))
+        UpdatedReceiver().onReceive(context, replaced)
+        assertNull(app.nextStartedActivity)
     }
 
     // Asking

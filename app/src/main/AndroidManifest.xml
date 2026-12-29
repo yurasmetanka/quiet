@@ -70,6 +70,13 @@
             </intent-filter>
         </service>
 
+        <!-- Opens Quiet again after an update from the TV (data/Updates.kt). -->
+        <receiver android:name=".data.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Your config from ./install.sh (adb shell content write). DUMP is held only by the ADB shell
              and the system, and the provider also checks for the shell's uid: no app on the TV can get in. -->
         <provider
