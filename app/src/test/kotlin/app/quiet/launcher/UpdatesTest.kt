@@ -176,6 +176,14 @@ class UpdatesTest {
         m.stop()
     }
 
+    @Test fun homeOverASidePanelAsksToo() {
+        m.start()
+        m.updates.release.value = next // found while the TV's settings were open beside Quiet, which stayed visible
+        m.goHome(inFront = false)
+        assertEquals(Screen.Update, m.screen.value)
+        m.stop()
+    }
+
     @Test fun laterStaysInControls() {
         assertNull(m.controls.categories().find { it.id == "update" })
         m.updates.release.value = next

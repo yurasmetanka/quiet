@@ -223,6 +223,7 @@ class LauncherModel(val context: Context, val scope: CoroutineScope) {
         controls.picker = null
         updates.cancel() // or its question in another window would go on without us
         if (inFront || _screen.value != Screen.Update) _screen.value = Screen.Home
+        if (!inFront) update.askOnce() // over a side panel (the TV's settings) the launcher never stopped, so no start()
     }
 
     /** Called for every key the activity sees. Returns true when consumed. */
