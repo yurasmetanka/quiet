@@ -27,12 +27,11 @@ class UpdateState(private val m: LauncherModel) {
     var index by mutableIntStateOf(0)
     private var from = Screen.Home
 
-    /** Asks about a new version by itself, once. */
-    fun askOnce() { if (m.updates.release.value != null && !m.updates.asked) open() }
+    /** Asks about a new version by itself, until it gets an answer. Leaving with the Home button isn't one. */
+    fun askIfNew() { if (m.updates.release.value != null && !m.updates.asked) open() }
 
     fun open() {
         if (m.screen.value == Screen.Update) return
-        m.updates.asked = true
         m.updates.cancel() // forget an old failure
         index = 0
         from = m.screen.value
@@ -46,11 +45,12 @@ class UpdateState(private val m: LauncherModel) {
             step is UpdateStep.Downloading || step == UpdateStep.Installing -> Unit
             d == Dpad.Up -> index = 0
             d == Dpad.Down -> index = 1
-            d == Dpad.Ok -> if (index == 0) m.updates.install() else close()
+            d == Dpad.Ok -> if (index == 0) { m.updates.asked = true; m.updates.install() } else close()
         }
     }
 
     private fun close() {
+        m.updates.asked = true
         m.updates.cancel()
         m.go(from)
     }

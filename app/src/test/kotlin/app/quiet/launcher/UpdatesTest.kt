@@ -173,6 +173,11 @@ class UpdatesTest {
         assertEquals(Screen.Update, m.screen.value)
         m.goHome()
         assertEquals(Screen.Home, m.screen.value)
+        m.stop(); m.start() // that was no answer
+        assertEquals(Screen.Update, m.screen.value)
+        m.dispatch(Dpad.Back) // this is
+        m.stop(); m.start()
+        assertEquals(Screen.Home, m.screen.value)
         m.stop()
     }
 

@@ -59,7 +59,7 @@ class Updates(private val context: Context, private val scope: CoroutineScope, p
     val release = MutableStateFlow(saved())
     val step = MutableStateFlow<UpdateStep>(UpdateStep.Ask)
 
-    /** Whether the user has been asked about [release]. Once per version: after that it waits in Controls. */
+    /** Whether the user has answered about [release]. Once per version: after that it waits in Controls. */
     var asked: Boolean
         get() = release.value?.version == sp.getString("asked", null)
         set(yes) = sp.edit { putString("asked", if (yes) release.value?.version else null) }
